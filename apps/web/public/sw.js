@@ -1,4 +1,4 @@
-const CACHE_NAME = "bomb-pwa-v6";
+const CACHE_NAME = "bomb-pwa-v7";
 
 const CHAR_IDS = [
   "blaze",

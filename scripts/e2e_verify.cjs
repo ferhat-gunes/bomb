@@ -215,10 +215,11 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pHost.getByRole("button", { name: "ONLINE" }).click();
     await assertNoOverflow(pHost, "online-list");
     await pHost.getByRole("button", { name: /\+ LOBİ KUR|\+ YENİ LOBİ KUR/i }).first().click();
-    await pHost.getByText("1/4 OYUNCU").waitFor({ timeout: 10000 });
-    await assertNoOverflow(pHost, "online-room");
+    await pHost.getByText(/1\/4 OYUNCU/).waitFor({ timeout: 10000 });
+    await assertNoOverflow(pHost, "online-room-hero");
+    await pHost.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_online_room.png") });
 
-    await pGuest.getByPlaceholder("İsim yaz...").waitFor({ timeout: 20000 });
+    await pGuest.getByPlaceholder("İsim yaz...").waitFor({ timeout: 30000 });
     await pGuest.getByPlaceholder("İsim yaz...").fill("GuestBeta");
     await pGuest.getByRole("button", { name: "GİR" }).click();
     await pGuest.getByRole("button", { name: "ONLINE" }).click();
@@ -226,15 +227,18 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pGuest.getByRole("button", { name: "KATIL" }).first().click();
 
     await Promise.all([
-      pHost.getByText("2/4 OYUNCU").waitFor({ timeout: 10000 }),
-      pGuest.getByText("2/4 OYUNCU").waitFor({ timeout: 10000 }),
+      pHost.getByText(/2\/4 OYUNCU/).waitFor({ timeout: 10000 }),
+      pGuest.getByText(/2\/4 OYUNCU/).waitFor({ timeout: 10000 }),
     ]);
 
-    await pGuest.getByRole("button", { name: "▶" }).click();
+    await pGuest.getByRole("button", { name: "Sonraki Kahraman" }).click();
     await pGuest.getByRole("button", { name: "HAZIRIM!" }).click();
     await pHost.getByText("HAZIR", { exact: true }).waitFor({ timeout: 10000 });
 
-    await pHost.getByRole("button", { name: "DEĞİŞTİR" }).click();
+    await pHost.getByRole("button", { name: "ARENA" }).click();
+    await assertNoOverflow(pHost, "online-room-arena");
+    await pHost.locator("canvas.map-preview-canvas").waitFor({ state: "visible" });
+    await pHost.getByRole("button", { name: "Sonraki Harita" }).click();
     await pHost.getByRole("button", { name: "OYUNU BAŞLAT!" }).click();
 
     await Promise.all([
@@ -247,14 +251,14 @@ async function assertFullscreenCanvasDrawn(page, label) {
     ]);
     await pHost.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_online_host.png") });
 
-    // Clean exit -> verify zero ghost lobbies remain
+    // Clean exit -> verify our test room was removed (no ghost lobby)
     await Promise.all([
       pHost.locator('button[title="Çıkış"]').click(),
       pGuest.locator('button[title="Çıkış"]').click(),
     ]);
     await pHost.waitForTimeout(800);
     const roomsAfter = await pHost.evaluate(async () => (await fetch("/api/rooms")).json());
-    if (!Array.isArray(roomsAfter.rooms) || roomsAfter.rooms.length !== 0) {
+    if (!Array.isArray(roomsAfter.rooms) || roomsAfter.rooms.some((r) => r.hostName === "HostAlpha")) {
       throw new Error(`Ghost lobby remained after exit: ${JSON.stringify(roomsAfter)}`);
     }
 

@@ -504,6 +504,68 @@ body,
   color: #fde047;
 }
 
+.room-tabs {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.room-tab-btn {
+  font-family: "Press Start 2P", monospace;
+  font-size: 0.62rem;
+  padding: 7px 10px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid var(--border);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.room-tab-btn.active {
+  border-color: var(--gold);
+  background: #2c1810;
+  color: var(--gold);
+}
+
+.room-players-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.room-player-pill {
+  background: rgba(11, 17, 32, 0.9);
+  border: 2px solid var(--border);
+  padding: 4px 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  min-width: 0;
+}
+
+.room-player-pill.empty {
+  justify-content: center;
+  border-style: dashed;
+  color: var(--muted);
+  font-size: 0.66rem;
+}
+
+.hero-pedestal.room canvas {
+  width: min(256px, 50vw, 29dvh) !important;
+  height: min(256px, 50vw, 29dvh) !important;
+}
+
+@media (max-width: 640px) {
+  .room-players-bar {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+  .room-tab-btn {
+    font-size: 0.54rem;
+    padding: 6px 7px;
+  }
+}
+
 .room-body {
   flex: 1;
   display: flex;
