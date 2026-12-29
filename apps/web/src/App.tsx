@@ -22,6 +22,16 @@ import { sound } from "./game/sound.js";
 type Screen = "home" | "bot-setup" | "bot-playing" | "online-list" | "online-room" | "online-playing";
 
 const USERNAME_KEY = "bomb_username";
+const CHAR_KEY = "bomb_char_id";
+const MAP_KEY = "bomb_map_id";
+
+function getStoredCharId(): string {
+  try {
+    return localStorage.getItem(CHAR_KEY) ?? "blaze";
+  } catch {
+    return "blaze";
+  }
+}
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -135,7 +145,7 @@ export function App() {
         const joinMsg: ClientToRoomMsg = {
           type: "join",
           name: username || "Oyuncu",
-          characterId: "blaze",
+          characterId: getStoredCharId(),
           token: savedToken,
         };
         ws.send(JSON.stringify(joinMsg));
@@ -168,6 +178,8 @@ export function App() {
               break;
             case "match_end":
               onlineRunnerRef.current?.applyServerSnapshot(msg.state, true);
+              setHudState(msg.state);
+              setFinalState(msg.state);
               break;
             case "pong":
               onlineRunnerRef.current?.handlePong(msg.t);
@@ -364,9 +376,23 @@ export function App() {
         atlas={atlas}
         error={onlineError}
         onLeave={leaveOnlineRoom}
-        onSelectCharacter={(characterId) => sendRoomMsg({ type: "select_character", characterId })}
+        onSelectCharacter={(characterId) => {
+          try {
+            localStorage.setItem(CHAR_KEY, characterId);
+          } catch {
+            // ignore
+          }
+          sendRoomMsg({ type: "select_character", characterId });
+        }}
         onSetReady={(ready) => sendRoomMsg({ type: "set_ready", ready })}
-        onSetMap={(mapId: MapId) => sendRoomMsg({ type: "set_map", mapId })}
+        onSetMap={(mapId: MapId) => {
+          try {
+            localStorage.setItem(MAP_KEY, mapId);
+          } catch {
+            // ignore
+          }
+          sendRoomMsg({ type: "set_map", mapId });
+        }}
         onSetFillBots={(fillBots, botDifficulty: BotDifficulty) =>
           sendRoomMsg({ type: "set_fill_bots", fillBots, botDifficulty })
         }

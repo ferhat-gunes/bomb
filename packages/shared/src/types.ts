@@ -52,6 +52,7 @@ export interface PlayerState {
   invulnMs: number;
   kills: number;
   blocksDestroyed: number;
+  bonusScore: number;
   survivedMs: number;
   lastProcessedInputSeq: number;
 }
@@ -68,6 +69,7 @@ export interface BombState {
   slideDx: number; // -1 | 0 | 1
   slideDy: number; // -1 | 0 | 1
   passThroughIds: string[];
+  chainTriggered?: boolean;
   tossStartX?: number;
   tossStartY?: number;
   tossTargetX?: number;
@@ -108,7 +110,7 @@ export type GameEvent =
   | { type: "bomb_exploded"; tx: number; ty: number; chain: boolean; maxRange: number }
   | { type: "bomb_kicked"; tx: number; ty: number; playerId: string }
   | { type: "block_destroyed"; tx: number; ty: number; playerId: string }
-  | { type: "powerup_pickup"; tx: number; ty: number; playerId: string; powerup: PowerupType }
+  | { type: "powerup_pickup"; tx: number; ty: number; playerId: string; powerup: PowerupType; bonus?: boolean }
   | { type: "shield_break"; tx: number; ty: number; playerId: string }
   | { type: "player_damaged"; tx: number; ty: number; playerId: string; hpLeft: number }
   | { type: "player_eliminated"; tx: number; ty: number; playerId: string; killerId: string | null }
@@ -144,6 +146,7 @@ export interface GameState {
   suddenDeathActive: boolean;
   suddenDeathNextStepMs: number;
   suddenDeathIndex: number;
+  suddenDeathRing: number;
   spiralOrder: Array<{ tx: number; ty: number }>;
   fallingWarnings: FallingBlockWarning[];
   players: PlayerState[];

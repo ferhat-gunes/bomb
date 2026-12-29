@@ -206,7 +206,11 @@ export function OnlineRoomScreen({
                   onStartMatch();
                 }}
               >
-                {canStart ? "OYUNU BAŞLAT!" : "HAZIR BEKLENİYOR"}
+                {canStart
+                  ? "OYUNU BAŞLAT!"
+                  : totalParticipants < 2
+                    ? "EN AZ 2 OYUNCU / BOT AÇ"
+                    : "HAZIR BEKLENİYOR"}
               </button>
             ) : (
               <button

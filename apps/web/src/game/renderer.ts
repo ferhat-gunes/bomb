@@ -164,10 +164,15 @@ export class GameRenderer {
     for (const b of state.bombs) {
       if (b.tossDurationMs) continue;
       const fuseRatio = Math.max(0, b.fuseMs / 2400);
-      const fps = fuseRatio < 0.3 ? 14 : 7;
+      const fps = b.chainTriggered ? 22 : fuseRatio < 0.3 ? 14 : 7;
       const frame = Math.floor((this.timeMs / 1000) * fps) % 4;
       const bx = Math.round(b.x * TILE_SIZE - TILE_SIZE / 2);
       const by = Math.round(b.y * TILE_SIZE - TILE_SIZE / 2);
+      if (b.chainTriggered) {
+        const flashOn = Math.floor(this.timeMs / 75) % 2 === 0;
+        ctx.fillStyle = flashOn ? "rgba(239, 68, 68, 0.45)" : "rgba(250, 204, 21, 0.45)";
+        ctx.fillRect(bx + 6, by + 6, TILE_SIZE - 12, TILE_SIZE - 12);
+      }
       ctx.drawImage(atlas.bomb, frame * 64, 0, 64, 64, bx, by, TILE_SIZE, TILE_SIZE);
 
       const sparkFrame = Math.floor((this.timeMs / 1000) * 14) % 8;

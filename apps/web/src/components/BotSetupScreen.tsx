@@ -17,8 +17,24 @@ const MAPS: MapId[] = ["classic", "castle", "volcanic"];
 
 export function BotSetupScreen({ username, atlas, onBack, onStart }: BotSetupScreenProps) {
   const [step, setStep] = useState<"hero" | "arena">("hero");
-  const [charIdx, setCharIdx] = useState(0);
-  const [mapIdx, setMapIdx] = useState(0);
+  const [charIdx, setCharIdx] = useState(() => {
+    try {
+      const saved = localStorage.getItem("bomb_char_id");
+      const idx = saved ? CHARACTERS.findIndex((c) => c.id === saved) : 0;
+      return idx >= 0 ? idx : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [mapIdx, setMapIdx] = useState(() => {
+    try {
+      const saved = localStorage.getItem("bomb_map_id") as MapId | null;
+      const idx = saved ? MAPS.indexOf(saved) : 0;
+      return idx >= 0 ? idx : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [botCount, setBotCount] = useState<number>(3);
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>("medium");
 
@@ -29,12 +45,28 @@ export function BotSetupScreen({ username, atlas, onBack, onStart }: BotSetupScr
 
   const cycleHero = (delta: number) => {
     sound.uiClick();
-    setCharIdx((i) => (i + delta + CHARACTERS.length) % CHARACTERS.length);
+    setCharIdx((i) => {
+      const next = (i + delta + CHARACTERS.length) % CHARACTERS.length;
+      try {
+        localStorage.setItem("bomb_char_id", CHARACTERS[next]!.id);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   };
 
   const cycleMap = (delta: number) => {
     sound.uiClick();
-    setMapIdx((i) => (i + delta + MAPS.length) % MAPS.length);
+    setMapIdx((i) => {
+      const next = (i + delta + MAPS.length) % MAPS.length;
+      try {
+        localStorage.setItem("bomb_map_id", MAPS[next]!);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   };
 
   const start = () => {

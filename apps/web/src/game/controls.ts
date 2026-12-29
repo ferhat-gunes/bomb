@@ -22,6 +22,8 @@ export class InputController {
   private touchY = 0;
   private touchMoveX = 0;
   private touchMoveY = 0;
+  private touchStartTime = 0;
+  private touchMaxDrift = 0;
   private lastTapTime = 0;
   private lastTapX = 0;
   private lastTapY = 0;
@@ -111,19 +113,10 @@ export class InputController {
       const t = e.changedTouches[0];
       if (!t) return;
 
-      // Double-tap anywhere on arena drops a bomb
-      const now = performance.now();
-      if (now - this.lastTapTime < 300 && Math.hypot(t.clientX - this.lastTapX, t.clientY - this.lastTapY) < 48) {
-        this.triggerTouchBomb();
-        this.lastTapTime = 0;
-      } else {
-        this.lastTapTime = now;
-        this.lastTapX = t.clientX;
-        this.lastTapY = t.clientY;
-      }
-
       if (this.touchId !== null) return;
       this.touchId = t.identifier;
+      this.touchStartTime = performance.now();
+      this.touchMaxDrift = 0;
       this.touchOriginX = t.clientX;
       this.touchOriginY = t.clientY;
       this.touchX = t.clientX;
@@ -144,6 +137,7 @@ export class InputController {
           const dx = t.clientX - this.touchOriginX;
           const dy = t.clientY - this.touchOriginY;
           const dist = Math.hypot(dx, dy);
+          if (dist > this.touchMaxDrift) this.touchMaxDrift = dist;
           const MAX_JOYSTICK_RADIUS = 38;
           if (dist < 8) {
             this.touchMoveX = 0;
@@ -173,7 +167,22 @@ export class InputController {
     const onTouchEnd = (e: TouchEvent) => {
       if (this.touchId === null) return;
       for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i]!.identifier === this.touchId) {
+        const t = e.changedTouches[i]!;
+        if (t.identifier === this.touchId) {
+          const now = performance.now();
+          const dur = now - this.touchStartTime;
+          if (dur < 160 && this.touchMaxDrift < 10) {
+            if (now - this.lastTapTime < 280 && Math.hypot(t.clientX - this.lastTapX, t.clientY - this.lastTapY) < 32) {
+              this.triggerTouchBomb();
+              this.lastTapTime = 0;
+            } else {
+              this.lastTapTime = now;
+              this.lastTapX = t.clientX;
+              this.lastTapY = t.clientY;
+            }
+          } else {
+            this.lastTapTime = 0;
+          }
           this.resetTouch();
           break;
         }

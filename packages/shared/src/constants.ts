@@ -7,10 +7,12 @@ export const COUNTDOWN_DURATION_MS = 3000;
 export const MATCH_DURATION_MS = 180_000; // 3 minutes
 export const SUDDEN_DEATH_START_MS = 30_000; // final 30s
 export const SUDDEN_DEATH_STEP_MS = 550;
-export const SUDDEN_DEATH_TELEGRAPH_MS = 900;
+export const SUDDEN_DEATH_RING_INTERVAL_MS = 5000;
+export const SUDDEN_DEATH_TELEGRAPH_MS = 1400;
 export const MATCH_FINISH_HOLD_MS = 1200;
 
 export const BOMB_FUSE_MS = 2400;
+export const BOMB_CHAIN_DELAY_MS = 500;
 export const EXPLOSION_DURATION_MS = 520;
 export const SHIELD_IFRAMES_MS = 1200;
 export const DAMAGE_IFRAMES_MS = 1600;
@@ -46,6 +48,7 @@ export const SCORE_PER_KILL = 100;
 export const SCORE_PER_BLOCK = 10;
 export const SCORE_PER_SURVIVAL_SEC = 2;
 export const SCORE_WIN_BONUS = 250;
+export const POWERUP_BONUS_SCORE = 25;
 
 export const PLAYER_RING_COLORS = ["#F59E0B", "#06B6D4", "#10B981", "#EC4899"] as const;
 

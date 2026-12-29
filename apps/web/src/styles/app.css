@@ -1148,6 +1148,53 @@ body,
   width: 100%;
 }
 
+.modal-victory-sprite canvas {
+  width: min(192px, 44vw) !important;
+  height: min(192px, 44vw) !important;
+  filter: drop-shadow(0 8px 0 rgba(0, 0, 0, 0.55));
+}
+
+.modal-defeat-sprite canvas {
+  width: min(144px, 34vw) !important;
+  height: min(144px, 34vw) !important;
+  filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.55));
+}
+
+.score-row-me td {
+  background: rgba(253, 224, 71, 0.12);
+  border-top: 2px solid var(--gold);
+  border-bottom: 2px solid var(--gold);
+}
+
+.sudden-banner-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 16;
+  animation: pulseWarn 0.35s infinite alternate;
+}
+
+.sudden-banner-title {
+  font-family: "Press Start 2P", monospace;
+  font-size: clamp(1.5rem, 6vw, 2.6rem);
+  color: #ef4444;
+  text-shadow: 0 4px 0 #450a0a, 0 8px 0 #000;
+}
+
+.sudden-banner-sub {
+  font-family: "Press Start 2P", monospace;
+  font-size: clamp(0.7rem, 2.5vw, 0.95rem);
+  color: var(--gold);
+  background: rgba(8, 12, 23, 0.85);
+  border: 2px solid var(--danger);
+  padding: 5px 10px;
+}
+
 .score-table {
   width: 100%;
   border-collapse: collapse;

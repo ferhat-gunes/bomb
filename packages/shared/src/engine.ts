@@ -1,5 +1,6 @@
 import {
   BASE_PLAYER_SPEED_TILES,
+  BOMB_CHAIN_DELAY_MS,
   BOMB_COLLISION_RADIUS,
   BOMB_FUSE_MS,
   BOMB_TOSS_DISTANCE_TILES,
@@ -20,6 +21,7 @@ import {
   MAX_SPEED_TIER,
   PLAYER_HITBOX_RADIUS,
   PLAYER_RING_COLORS,
+  POWERUP_BONUS_SCORE,
   POWERUP_DROP_CHANCE,
   POWERUP_WEIGHTS,
   SCORE_PER_BLOCK,
@@ -28,6 +30,7 @@ import {
   SCORE_WIN_BONUS,
   SHIELD_IFRAMES_MS,
   SPEED_STEP_TILES,
+  SUDDEN_DEATH_RING_INTERVAL_MS,
   SUDDEN_DEATH_START_MS,
   SUDDEN_DEATH_STEP_MS,
   SUDDEN_DEATH_TELEGRAPH_MS,
@@ -100,6 +103,7 @@ export function createMatchState(opts: CreateMatchOptions): GameState {
       invulnMs: 0,
       kills: 0,
       blocksDestroyed: 0,
+      bonusScore: 0,
       survivedMs: 0,
       lastProcessedInputSeq: 0,
     };
@@ -119,6 +123,7 @@ export function createMatchState(opts: CreateMatchOptions): GameState {
     suddenDeathActive: false,
     suddenDeathNextStepMs: 0,
     suddenDeathIndex: 0,
+    suddenDeathRing: 0,
     spiralOrder,
     fallingWarnings: [],
     players,
@@ -419,11 +424,10 @@ function addFlame(state: GameState, tx: number, ty: number, part: FlamePart, own
   });
 }
 
-function detonateBombs(state: GameState, initialBombIds: string[], isChainStart = false): void {
+function detonateBombs(state: GameState, initialBombIds: string[]): void {
   const queue = [...initialBombIds];
   const visited = new Set<string>();
 
-  let stepIdx = 0;
   while (queue.length > 0) {
     const id = queue.shift()!;
     if (visited.has(id)) continue;
@@ -443,17 +447,19 @@ function detonateBombs(state: GameState, initialBombIds: string[], isChainStart 
       type: "bomb_exploded",
       tx: bomb.tx,
       ty: bomb.ty,
-      chain: isChainStart || stepIdx > 0,
+      chain: Boolean(bomb.chainTriggered),
       maxRange: bomb.range,
     });
-    stepIdx++;
 
     addFlame(state, bomb.tx, bomb.ty, "center", bomb.ownerId);
 
-    // Check if another bomb shares this exact tile
+    // Check if another stationary bomb shares this exact tile -> schedule 0.5s domino trigger
     for (const other of state.bombs) {
-      if (other.tx === bomb.tx && other.ty === bomb.ty && !visited.has(other.id)) {
-        queue.push(other.id);
+      if (!other.tossDurationMs && other.tx === bomb.tx && other.ty === bomb.ty && !visited.has(other.id)) {
+        if (!other.chainTriggered) {
+          other.chainTriggered = true;
+          other.fuseMs = Math.min(other.fuseMs, BOMB_CHAIN_DELAY_MS);
+        }
       }
     }
 
@@ -482,7 +488,7 @@ function detonateBombs(state: GameState, initialBombIds: string[], isChainStart 
 
           const drop = rollPowerup(state.seed, tx, ty);
           if (drop) {
-            const immuneTicks = Math.ceil((EXPLOSION_DURATION_MS / 1000) * TICK_RATE) + 8;
+            const immuneTicks = Math.ceil(((EXPLOSION_DURATION_MS + BOMB_CHAIN_DELAY_MS + 250) / 1000) * TICK_RATE);
             state.powerups.push({
               id: `pu_${state.tick}_${tx}_${ty}`,
               tx,
@@ -495,12 +501,15 @@ function detonateBombs(state: GameState, initialBombIds: string[], isChainStart 
           break;
         }
 
-        const hitBomb = state.bombs.find((b) => b.tx === tx && b.ty === ty && !visited.has(b.id));
+        const hitBomb = state.bombs.find((b) => !b.tossDurationMs && b.tx === tx && b.ty === ty && !visited.has(b.id));
         const isLast = dist === bomb.range;
         addFlame(state, tx, ty, isLast ? d.tip : d.arm, bomb.ownerId);
 
         if (hitBomb) {
-          queue.push(hitBomb.id);
+          if (!hitBomb.chainTriggered) {
+            hitBomb.chainTriggered = true;
+            hitBomb.fuseMs = Math.min(hitBomb.fuseMs, BOMB_CHAIN_DELAY_MS);
+          }
           break;
         }
       }
@@ -525,10 +534,40 @@ function updateSlidingBombs(state: GameState, dt: number): void {
       bomb.ty = Math.floor(bomb.y);
 
       if (t >= 1) {
-        bomb.x = tx;
-        bomb.y = ty;
-        bomb.tx = Math.floor(tx);
-        bomb.ty = Math.floor(ty);
+        let landTx = Math.floor(tx);
+        let landTy = Math.floor(ty);
+        const isLandable = (cx: number, cy: number) =>
+          cx >= 1 &&
+          cx <= state.width - 2 &&
+          cy >= 1 &&
+          cy <= state.height - 2 &&
+          getTile(state, cx, cy) === TileType.Floor &&
+          !state.bombs.some((b) => b.id !== bomb.id && !b.tossDurationMs && b.tx === cx && b.ty === cy);
+
+        if (!isLandable(landTx, landTy)) {
+          let found: { tx: number; ty: number } | null = null;
+          for (let r = 1; r <= 4 && !found; r++) {
+            for (let dy = -r; dy <= r && !found; dy++) {
+              for (let dx = -r; dx <= r && !found; dx++) {
+                if (Math.abs(dx) + Math.abs(dy) !== r) continue;
+                const nx = landTx + dx;
+                const ny = landTy + dy;
+                if (isLandable(nx, ny)) found = { tx: nx, ty: ny };
+              }
+            }
+          }
+          if (found) {
+            landTx = found.tx;
+            landTy = found.ty;
+          } else {
+            bomb.fuseMs = 0;
+          }
+        }
+
+        bomb.x = landTx + 0.5;
+        bomb.y = landTy + 0.5;
+        bomb.tx = landTx;
+        bomb.ty = landTy;
         delete bomb.tossStartX;
         delete bomb.tossStartY;
         delete bomb.tossTargetX;
@@ -577,28 +616,49 @@ function updateSlidingBombs(state: GameState, dt: number): void {
   }
 }
 
-function applyPowerup(player: PlayerState, type: PowerupType): void {
+function applyPowerup(player: PlayerState, type: PowerupType): boolean {
   switch (type) {
     case "bomb_up":
+      if (player.maxBombs >= MAX_BOMBS) return false;
       player.maxBombs = Math.min(MAX_BOMBS, player.maxBombs + 1);
-      break;
+      return true;
     case "fire_up":
+      if (player.fireRange >= MAX_RANGE) return false;
       player.fireRange = Math.min(MAX_RANGE, player.fireRange + 1);
-      break;
+      return true;
     case "speed_up":
+      if (player.speedTier >= MAX_SPEED_TIER) return false;
       player.speedTier = Math.min(MAX_SPEED_TIER, player.speedTier + 1);
-      break;
+      return true;
     case "kick":
+      if (player.hasKick) return false;
       player.hasKick = true;
-      break;
+      return true;
     case "shield":
+      if (player.hasShield) return false;
       player.hasShield = true;
-      break;
+      return true;
   }
 }
 
+function getRingCells(width: number, height: number, ring: number): Array<{ tx: number; ty: number }> {
+  const minX = 1 + ring;
+  const maxX = width - 2 - ring;
+  const minY = 1 + ring;
+  const maxY = height - 2 - ring;
+  if (minX >= maxX || minY >= maxY) return [];
+
+  const cells: Array<{ tx: number; ty: number }> = [];
+  for (let x = minX; x <= maxX; x++) cells.push({ tx: x, ty: minY });
+  for (let y = minY + 1; y <= maxY; y++) cells.push({ tx: maxX, ty: y });
+  for (let x = maxX - 1; x >= minX; x--) cells.push({ tx: x, ty: maxY });
+  for (let y = maxY - 1; y >= minY + 1; y--) cells.push({ tx: minX, ty: y });
+  return cells;
+}
+
 function updateSuddenDeath(state: GameState, dtMs: number): void {
-  if (!state.suddenDeathActive && state.remainingMs <= SUDDEN_DEATH_START_MS) {
+  const noDestructiblesLeft = !state.tiles.includes(TileType.Destructible);
+  if (!state.suddenDeathActive && (noDestructiblesLeft || state.remainingMs <= SUDDEN_DEATH_START_MS)) {
     state.suddenDeathActive = true;
     state.suddenDeathNextStepMs = 0;
   }
@@ -638,15 +698,19 @@ function updateSuddenDeath(state: GameState, dtMs: number): void {
   if (!state.suddenDeathActive) return;
 
   state.suddenDeathNextStepMs -= dtMs;
-  if (state.suddenDeathNextStepMs <= 0 && state.suddenDeathIndex < state.spiralOrder.length) {
-    state.suddenDeathNextStepMs = SUDDEN_DEATH_STEP_MS;
-    const cell = state.spiralOrder[state.suddenDeathIndex++]!;
-    if (getTile(state, cell.tx, cell.ty) !== TileType.Wall && getTile(state, cell.tx, cell.ty) !== TileType.SuddenDeath) {
-      state.fallingWarnings.push({
-        tx: cell.tx,
-        ty: cell.ty,
-        remainingMs: SUDDEN_DEATH_TELEGRAPH_MS,
-      });
+  const maxRings = Math.floor((Math.min(state.width, state.height) - 3) / 2);
+  if (state.suddenDeathNextStepMs <= 0 && state.suddenDeathRing < maxRings) {
+    state.suddenDeathNextStepMs = SUDDEN_DEATH_RING_INTERVAL_MS;
+    const cells = getRingCells(state.width, state.height, state.suddenDeathRing++);
+    for (const cell of cells) {
+      const t = getTile(state, cell.tx, cell.ty);
+      if (t !== TileType.Wall && t !== TileType.SuddenDeath) {
+        state.fallingWarnings.push({
+          tx: cell.tx,
+          ty: cell.ty,
+          remainingMs: SUDDEN_DEATH_TELEGRAPH_MS,
+        });
+      }
     }
   }
 }
@@ -659,6 +723,7 @@ export function computeScoreboard(state: GameState): ScoreEntry[] {
       p.kills * SCORE_PER_KILL +
       p.blocksDestroyed * SCORE_PER_BLOCK +
       survivedSec * SCORE_PER_SURVIVAL_SEC +
+      p.bonusScore +
       winBonus;
 
     return {
@@ -793,7 +858,7 @@ export function stepGameState(
   // 2. Sliding bombs
   updateSlidingBombs(state, dt);
 
-  // 3. Bomb fuses & chain detonation on existing flames
+  // 3. Bomb fuses & 0.5s domino chain trigger on existing flames
   const toDetonate: string[] = [];
   for (const bomb of state.bombs) {
     if (bomb.tossDurationMs) {
@@ -802,16 +867,16 @@ export function stepGameState(
     }
     bomb.fuseMs -= dtMs;
     const onFlame = state.flames.some((f) => f.tx === bomb.tx && f.ty === bomb.ty);
-    if (bomb.fuseMs <= 0 || onFlame) {
+    if (onFlame && bomb.fuseMs > 0 && !bomb.chainTriggered) {
+      bomb.chainTriggered = true;
+      bomb.fuseMs = Math.min(bomb.fuseMs, BOMB_CHAIN_DELAY_MS);
+    }
+    if (bomb.fuseMs <= 0) {
       toDetonate.push(bomb.id);
     }
   }
   if (toDetonate.length > 0) {
-    const triggeredByFlame = toDetonate.some((id) => {
-      const b = state.bombs.find((x) => x.id === id);
-      return b ? state.flames.some((f) => f.tx === b.tx && f.ty === b.ty) : false;
-    });
-    detonateBombs(state, toDetonate, triggeredByFlame);
+    detonateBombs(state, toDetonate);
   }
 
   // 4. Flames tick & damage players / burn exposed floor powerups
@@ -869,9 +934,19 @@ export function stepGameState(
     for (let i = state.powerups.length - 1; i >= 0; i--) {
       const pu = state.powerups[i]!;
       if (pu.tx === ptx && pu.ty === pty) {
-        applyPowerup(player, pu.type);
+        const upgraded = applyPowerup(player, pu.type);
+        if (!upgraded) {
+          player.bonusScore += POWERUP_BONUS_SCORE;
+        }
         state.powerups.splice(i, 1);
-        state.events.push({ type: "powerup_pickup", tx: ptx, ty: pty, playerId: player.id, powerup: pu.type });
+        state.events.push({
+          type: "powerup_pickup",
+          tx: ptx,
+          ty: pty,
+          playerId: player.id,
+          powerup: pu.type,
+          bonus: !upgraded,
+        });
       }
     }
   }

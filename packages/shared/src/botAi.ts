@@ -74,7 +74,9 @@ export function buildDangerGrid(
   const allBombs: Array<{ tx: number; ty: number; range: number }> = [];
   for (const b of state.bombs) {
     const isOwn = botId !== undefined && b.ownerId === botId;
-    const isUnderBot = bot !== undefined && b.tx === botTx && b.ty === botTy;
+    const targetTx = b.tossDurationMs && b.tossTargetX !== undefined ? Math.floor(b.tossTargetX) : b.tx;
+    const targetTy = b.tossDurationMs && b.tossTargetY !== undefined ? Math.floor(b.tossTargetY) : b.ty;
+    const isUnderBot = bot !== undefined && targetTx === botTx && targetTy === botTy;
     const isMoving = b.slideDx !== 0 || b.slideDy !== 0 || Boolean(b.tossDurationMs);
     if (
       maxEnemyFuseMs !== undefined &&
@@ -85,7 +87,7 @@ export function buildDangerGrid(
     ) {
       continue;
     }
-    allBombs.push({ tx: b.tx, ty: b.ty, range: b.range });
+    allBombs.push({ tx: targetTx, ty: targetTy, range: b.range });
   }
   if (extraBomb) allBombs.push(extraBomb);
 
@@ -221,6 +223,11 @@ export function computeBotInput(
 
   if (curDanger === 0 && state.tick < memory.turnPauseUntilTick) {
     return { seq: memory.seq, moveX: 0, moveY: 0, placeBomb: false };
+  }
+
+  if (curDanger === 0 && memory.turnPauseUntilTick > 0 && state.tick >= memory.turnPauseUntilTick) {
+    memory.turnPauseUntilTick = 0;
+    memory.lastDecisionTick = -999; // Immediately pick & move in the new direction without double-freeze
   }
 
   if (curDanger === 0 && state.tick - memory.lastDecisionTick < decisionPeriodTicks) {

@@ -122,7 +122,7 @@ describe("BOMB Core Mechanics", () => {
     expect(state.powerups.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("triggers instant chain-reaction explosions without infinite recursion", () => {
+  it("triggers 0.5s domino chain-reaction explosions without infinite recursion", () => {
     const state = createMatchState({
       mapId: "classic",
       seed: 3,
@@ -142,10 +142,23 @@ describe("BOMB Core Mechanics", () => {
 
     stepGameState(state, {}, FIXED_DT);
 
+    // Bomb A exploded; Bomb B should still be ticking with <= 500ms domino fuse
+    expect(state.bombs.length).toBe(1);
+    const bombB = state.bombs[0]!;
+    expect(bombB.id).toBe("bB");
+    expect(bombB.chainTriggered).toBe(true);
+    expect(bombB.fuseMs).toBeLessThanOrEqual(500);
+
+    // Advance 520ms -> Bomb B explodes with chain=true
+    let chainExploded = false;
+    for (let i = 0; i < 34; i++) {
+      stepGameState(state, {}, FIXED_DT);
+      if (state.events.some((e) => e.type === "bomb_exploded" && e.chain)) {
+        chainExploded = true;
+      }
+    }
     expect(state.bombs.length).toBe(0);
-    const exploded = state.events.filter((e) => e.type === "bomb_exploded");
-    expect(exploded.length).toBe(2);
-    expect(exploded.some((e) => e.type === "bomb_exploded" && e.chain)).toBe(true);
+    expect(chainExploded).toBe(true);
   });
 
   it("applies all 5 powerups including bomb kick and shield blast protection", () => {
@@ -228,7 +241,7 @@ describe("BOMB Core Mechanics", () => {
     expect(state.bombs[0]!.x).toBeGreaterThan(2.6);
   });
 
-  it("runs Sudden Death spiral warning and crushes target cell", () => {
+  it("runs ring-shrinking Sudden Death on final 30s or when all destructibles are gone", () => {
     const state = createMatchState({
       mapId: "classic",
       seed: 5,
@@ -238,21 +251,40 @@ describe("BOMB Core Mechanics", () => {
         { id: "p2", name: "P2", characterId: "frost", isBot: false },
       ],
     });
-    state.remainingMs = SUDDEN_DEATH_START_MS - 100;
-    // Step once to trigger first spiral warning at (1,1) where p1 stands
+    // Clear all destructibles while plenty of time remains -> triggers ring 0 shrink!
+    for (let i = 0; i < state.tiles.length; i++) {
+      if (state.tiles[i] === TileType.Destructible) state.tiles[i] = TileType.Floor;
+    }
     stepGameState(state, {}, FIXED_DT);
     expect(state.suddenDeathActive).toBe(true);
-    expect(state.fallingWarnings.length).toBe(1);
-    expect(state.fallingWarnings[0]!.tx).toBe(1);
-    expect(state.fallingWarnings[0]!.ty).toBe(1);
+    expect(state.suddenDeathRing).toBe(1);
+    expect(state.fallingWarnings.some((w) => w.tx === 1 && w.ty === 1)).toBe(true);
 
-    // Advance past telegraph duration
+    // Advance past telegraph duration -> outer ring turns SuddenDeath & crushes p1 at (1,1)
     const ticks = Math.ceil(SUDDEN_DEATH_TELEGRAPH_MS / (FIXED_DT * 1000)) + 2;
     for (let i = 0; i < ticks; i++) {
       stepGameState(state, {}, FIXED_DT);
     }
     expect(state.tiles[tileIndex(1, 1, state.width)]).toBe(TileType.SuddenDeath);
     expect(state.players[0]!.alive).toBe(false);
+  });
+
+  it("awards +25 bonusScore when picking up duplicate or maxed powerups", () => {
+    const state = createMatchState({
+      mapId: "classic",
+      seed: 12,
+      skipCountdown: true,
+      participants: [
+        { id: "p1", name: "Coral", characterId: "coral", isBot: false },
+        { id: "p2", name: "P2", characterId: "frost", isBot: false },
+      ],
+    });
+    const p1 = state.players[0]!;
+    expect(p1.hasKick).toBe(true);
+    state.powerups.push({ id: "dup_k", tx: 1, ty: 1, type: "kick", spawnedTick: 0, immuneUntilTick: 0 });
+    stepGameState(state, {}, FIXED_DT);
+    expect(p1.bonusScore).toBe(25);
+    expect(state.events.some((e) => e.type === "powerup_pickup" && e.bonus)).toBe(true);
   });
 
   it("Bot AI escapes active bomb danger via BFS and avoids self-trapping", () => {

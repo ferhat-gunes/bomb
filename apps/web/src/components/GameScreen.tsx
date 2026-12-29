@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BOMB_FUSE_MS, BOMB_TOSS_MIN_AGE_MS, GameState } from "@bomb/shared";
 import { JoystickVisual } from "../game/controls.js";
 
@@ -39,7 +39,22 @@ export function GameScreen({
   onExit,
 }: GameScreenProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showSuddenBanner, setShowSuddenBanner] = useState(false);
+  const suddenShownRef = useRef(false);
   const lastTouchBombRef = useRef(0);
+
+  useEffect(() => {
+    if (hudState?.suddenDeathActive && !suddenShownRef.current) {
+      suddenShownRef.current = true;
+      setShowSuddenBanner(true);
+      const t = setTimeout(() => setShowSuddenBanner(false), 2000);
+      return () => clearTimeout(t);
+    }
+    if (hudState && !hudState.suddenDeathActive) {
+      suddenShownRef.current = false;
+      setShowSuddenBanner(false);
+    }
+  }, [hudState?.suddenDeathActive]);
   const local = hudState?.players.find((p) => p.id === localPlayerId);
   const countdownSec = hudState?.phase === "countdown" ? Math.ceil(hudState.countdownMs / 1000) : null;
   const canTossHere = Boolean(
@@ -76,6 +91,13 @@ export function GameScreen({
         {countdownSec !== null && countdownSec > 0 && (
           <div className="countdown-overlay">
             <div className="countdown-text">{countdownSec}</div>
+          </div>
+        )}
+
+        {showSuddenBanner && (
+          <div className="sudden-banner-overlay">
+            <div className="sudden-banner-title">ANİ ÖLÜM!</div>
+            <div className="sudden-banner-sub">ARENA KÜÇÜLÜYOR!</div>
           </div>
         )}
       </div>

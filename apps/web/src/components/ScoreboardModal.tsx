@@ -29,7 +29,9 @@ export function ScoreboardModal({
         <div className="modal-hero-top">
           {isBotDefeat && localPlayer ? (
             <>
-              <SpritePreview characterId={localPlayer.characterId} mode="defeat" size={104} />
+              <div className="modal-defeat-sprite">
+                <SpritePreview characterId={localPlayer.characterId} mode="defeat" size={144} />
+              </div>
               <div className="pixel-title" style={{ fontSize: "1.15rem", color: "#ef4444" }}>
                 KAYBETTİN!
               </div>
@@ -37,14 +39,16 @@ export function ScoreboardModal({
             </>
           ) : winner ? (
             <>
-              <SpritePreview characterId={winner.characterId} mode="victory" size={104} />
+              <div className="modal-victory-sprite">
+                <SpritePreview characterId={winner.characterId} mode="victory" size={192} />
+              </div>
               <div
                 className="pixel-title"
-                style={{ fontSize: "0.78rem", color: isLocalWin ? "#10b981" : "#fde047", letterSpacing: "0.08em" }}
+                style={{ fontSize: "0.82rem", color: isLocalWin ? "#10b981" : "#fde047", letterSpacing: "0.08em" }}
               >
                 {isLocalWin ? "KAZANDIN!" : "MAÇIN GALİBİ"}
               </div>
-              <h2 className="pixel-title" style={{ margin: "2px 0", fontSize: "1.15rem", color: "#f8fafc" }}>
+              <h2 className="pixel-title" style={{ margin: "2px 0", fontSize: "1.2rem", color: "#f8fafc" }}>
                 {winner.name.toUpperCase()}
               </h2>
             </>
@@ -71,29 +75,36 @@ export function ScoreboardModal({
             </tr>
           </thead>
           <tbody>
-            {state.scoreboard.map((row) => (
-              <tr key={row.playerId}>
-                <td style={{ fontWeight: 800, color: row.rank === 1 && winner ? "#fde047" : "var(--muted)" }}>
-                  {row.rank}
-                </td>
-                <td>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700 }}>
-                    <span
-                      style={{
-                        width: 8,
-                        height: 8,
-                        background: row.ringColor,
-                        display: "inline-block",
-                      }}
-                    />
-                    {row.name}
-                  </span>
-                </td>
-                <td>{row.kills}</td>
-                <td>{row.survivedSec} sn</td>
-                <td style={{ fontWeight: 800, color: "#fb923c" }}>{row.totalScore}</td>
-              </tr>
-            ))}
+            {state.scoreboard.map((row) => {
+              const isMe = row.playerId === localPlayerId;
+              const isWinRow = state.winnerId === row.playerId;
+              return (
+                <tr key={row.playerId} className={isMe ? "score-row-me" : undefined}>
+                  <td style={{ fontWeight: 800, color: row.rank === 1 && winner ? "#fde047" : "var(--muted)" }}>
+                    {isWinRow ? "★" : row.rank}
+                  </td>
+                  <td>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700 }}>
+                      <span
+                        style={{
+                          width: 8,
+                          height: 8,
+                          background: row.ringColor,
+                          display: "inline-block",
+                        }}
+                      />
+                      <span>{row.name}</span>
+                      <span style={{ color: row.alive ? "#10b981" : "#ef4444", fontSize: "0.78rem" }}>
+                        {row.alive ? "♥" : "✕"}
+                      </span>
+                    </span>
+                  </td>
+                  <td>{row.kills}</td>
+                  <td>{row.survivedSec} sn</td>
+                  <td style={{ fontWeight: 800, color: "#fb923c" }}>{row.totalScore}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
 

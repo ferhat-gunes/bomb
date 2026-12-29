@@ -78,8 +78,12 @@ export class VfxManager {
         case "powerup_pickup": {
           sound.powerup();
           this.spawn(atlas.fx.pickupSparkle, ev.tx, ev.ty, 1.0);
-          const lbl = POWERUP_LABELS[ev.powerup];
-          this.spawnPopup(lbl.text, lbl.color, ev.tx, ev.ty);
+          if (ev.bonus) {
+            this.spawnPopup("+25 PUAN", "#FDE047", ev.tx, ev.ty);
+          } else {
+            const lbl = POWERUP_LABELS[ev.powerup];
+            this.spawnPopup(lbl.text, lbl.color, ev.tx, ev.ty);
+          }
           break;
         }
         case "shield_break":
