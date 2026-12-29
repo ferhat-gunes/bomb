@@ -43,10 +43,15 @@ function isWalkable(state: GameState, tx: number, ty: number, botId: string): bo
  */
 export function buildDangerGrid(
   state: GameState,
-  extraBomb?: { tx: number; ty: number; range: number }
+  extraBomb?: { tx: number; ty: number; range: number },
+  maxEnemyFuseMs?: number,
+  botId?: string
 ): Uint8Array {
   const { width, height } = state;
   const grid = new Uint8Array(width * height);
+  const bot = botId ? state.players.find((p) => p.id === botId) : undefined;
+  const botTx = bot ? Math.floor(bot.x) : -1;
+  const botTy = bot ? Math.floor(bot.y) : -1;
 
   for (const f of state.flames) {
     if (inBounds(f.tx, f.ty, width, height)) {
@@ -60,7 +65,22 @@ export function buildDangerGrid(
     }
   }
 
-  const allBombs = state.bombs.map((b) => ({ tx: b.tx, ty: b.ty, range: b.range }));
+  const allBombs: Array<{ tx: number; ty: number; range: number }> = [];
+  for (const b of state.bombs) {
+    const isOwn = botId !== undefined && b.ownerId === botId;
+    const isUnderBot = bot !== undefined && b.tx === botTx && b.ty === botTy;
+    const isMoving = b.slideDx !== 0 || b.slideDy !== 0 || Boolean(b.tossDurationMs);
+    if (
+      maxEnemyFuseMs !== undefined &&
+      !isOwn &&
+      !isUnderBot &&
+      !isMoving &&
+      b.fuseMs > maxEnemyFuseMs
+    ) {
+      continue;
+    }
+    allBombs.push({ tx: b.tx, ty: b.ty, range: b.range });
+  }
   if (extraBomb) allBombs.push(extraBomb);
 
   for (const b of allBombs) {
@@ -181,7 +201,8 @@ export function computeBotInput(
   }
 
   const diff: BotDifficulty = bot.botDifficulty ?? "medium";
-  const decisionPeriodTicks = diff === "easy" ? 10 : diff === "medium" ? 5 : 2;
+  const decisionPeriodTicks = diff === "easy" ? 18 : diff === "medium" ? 10 : 5;
+  const maxEnemyFuseMs = diff === "easy" ? 1250 : diff === "medium" ? 1700 : 2050;
 
   if (state.tick - memory.lastDecisionTick < decisionPeriodTicks) {
     // Keep moving smoothly between decisions, never spam placeBomb
@@ -192,7 +213,7 @@ export function computeBotInput(
 
   const btx = Math.floor(bot.x);
   const bty = Math.floor(bot.y);
-  const danger = buildDangerGrid(state);
+  const danger = buildDangerGrid(state, undefined, maxEnemyFuseMs, bot.id);
   const curDanger = danger[tileIndex(btx, bty, state.width)] ?? 0;
 
   let moveX = 0;
@@ -259,7 +280,7 @@ export function computeBotInput(
     });
     const crateAdjacent = isAdjacentTo(btx, bty, (nx, ny) => tileAt(state, nx, ny) === TileType.Destructible);
 
-    if ((enemyNearby && diff !== "easy") || crateAdjacent) {
+    if ((enemyNearby && (diff !== "easy" || state.tick % 2 === 0)) || crateAdjacent) {
       placeBomb = true;
       // Immediately step toward escape direction
       const futureDanger = buildDangerGrid(state, { tx: btx, ty: bty, range: bot.fireRange });
@@ -283,20 +304,21 @@ export function computeBotInput(
     }
   }
 
-  // 4. Seek nearest destructible block or opponent on safe tiles
+  // 4. Seek nearest destructible block or opponent across the full map
+  const maxHuntDist = state.width + state.height;
   const huntNode = bfsFindTarget(
     state,
     btx,
     bty,
     bot.id,
     danger,
-    diff === "hard" ? 16 : 11,
+    maxHuntDist,
     false,
     (tx, ty) => {
       const nearEnemy = state.players.some(
         (p) => p.alive && p.id !== bot.id && Math.abs(Math.floor(p.x) - tx) + Math.abs(Math.floor(p.y) - ty) <= 1
       );
-      if (diff !== "easy" && nearEnemy) return true;
+      if (nearEnemy) return true;
       return isAdjacentTo(tx, ty, (nx, ny) => tileAt(state, nx, ny) === TileType.Destructible);
     }
   );
@@ -305,6 +327,38 @@ export function computeBotInput(
     const m = moveTowardTileCenter(bot, btx + huntNode.firstDx, bty + huntNode.firstDy);
     moveX = m.moveX;
     moveY = m.moveY;
+  } else {
+    // Anti-camping patrol fallback: leave corners and head toward nearest opponent or arena center
+    const opponents = state.players.filter((p) => p.alive && p.id !== bot.id);
+    const goal = opponents.length > 0
+      ? opponents.reduce((best, p) => {
+          const dBest = Math.abs(Math.floor(best.x) - btx) + Math.abs(Math.floor(best.y) - bty);
+          const dCur = Math.abs(Math.floor(p.x) - btx) + Math.abs(Math.floor(p.y) - bty);
+          return dCur < dBest ? p : best;
+        })
+      : null;
+    const targetX = goal ? Math.floor(goal.x) : Math.floor(state.width / 2);
+    const targetY = goal ? Math.floor(goal.y) : Math.floor(state.height / 2);
+    const curGoalDist = Math.abs(targetX - btx) + Math.abs(targetY - bty);
+
+    let bestStep: { dx: number; dy: number; score: number } | null = null;
+    for (const d of DIRS) {
+      const nx = btx + d.dx;
+      const ny = bty + d.dy;
+      if (!inBounds(nx, ny, state.width, state.height)) continue;
+      if (!isWalkable(state, nx, ny, bot.id)) continue;
+      if ((danger[tileIndex(nx, ny, state.width)] ?? 0) > 0) continue;
+      const newDist = Math.abs(targetX - nx) + Math.abs(targetY - ny);
+      const score = curGoalDist - newDist;
+      if (!bestStep || score > bestStep.score) {
+        bestStep = { dx: d.dx, dy: d.dy, score };
+      }
+    }
+    if (bestStep) {
+      const m = moveTowardTileCenter(bot, btx + bestStep.dx, bty + bestStep.dy);
+      moveX = m.moveX;
+      moveY = m.moveY;
+    }
   }
 
   memory.cachedInput = { seq: memory.seq, moveX, moveY, placeBomb };

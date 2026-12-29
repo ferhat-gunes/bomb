@@ -41,6 +41,11 @@ export function GameScreen({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const local = hudState?.players.find((p) => p.id === localPlayerId);
   const countdownSec = hudState?.phase === "countdown" ? Math.ceil(hudState.countdownMs / 1000) : null;
+  const canTossHere = Boolean(
+    local?.alive &&
+      local.hasKick &&
+      hudState?.bombs.some((b) => !b.tossDurationMs && b.tx === Math.floor(local.x) && b.ty === Math.floor(local.y))
+  );
 
   const toggleFullscreen = async () => {
     try {
@@ -228,7 +233,7 @@ export function GameScreen({
       <button
         type="button"
         data-bomb-btn="true"
-        className="bomb-touch-btn"
+        className={`bomb-touch-btn ${canTossHere ? "toss-ready" : ""}`}
         onTouchStart={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -250,7 +255,7 @@ export function GameScreen({
             backgroundPosition: "0% 0%",
           }}
         />
-        <span>BOMBA</span>
+        <span>{canTossHere ? "FIRLAT" : "BOMBA"}</span>
       </button>
     </div>
   );

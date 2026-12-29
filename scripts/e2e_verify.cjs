@@ -150,6 +150,10 @@ async function assertFullscreenCanvasDrawn(page, label) {
       throw new Error(`Expected D-Pad arrows to be removed, found ${dpadCount}`);
     }
     await pMob.locator('[data-bomb-btn="true"]').waitFor({ state: "visible" });
+    const bombBtnLeft = await pMob.locator('[data-bomb-btn="true"]').evaluate((el) => el.getBoundingClientRect().left);
+    if (bombBtnLeft >= 100) {
+      throw new Error(`Expected bomb button on left side (<100px), got left=${bombBtnLeft}px`);
+    }
     await assertNoOverflow(pMob, "mobile-game");
     await assertFullscreenCanvasDrawn(pMob, "mobile-bot-game");
     await pMob.locator('[data-bomb-btn="true"]').tap();

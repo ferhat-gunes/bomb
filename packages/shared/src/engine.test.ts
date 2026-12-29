@@ -351,4 +351,66 @@ describe("BOMB Core Mechanics", () => {
     expect(p1.y).toBeLessThan(2.0);
     expect(p1.x).toBeGreaterThan(1.85);
   });
+
+  it("throws a bomb over walls/blocks when standing on it with Kick and pressing placeBomb", () => {
+    const state = createMatchState({
+      mapId: "classic",
+      seed: 1,
+      skipCountdown: true,
+      participants: [
+        { id: "p1", name: "Coral", characterId: "coral", isBot: false },
+        { id: "p2", name: "P2", characterId: "frost", isBot: false },
+      ],
+    });
+    const p1 = state.players[0]!;
+    expect(p1.hasKick).toBe(true);
+    p1.x = 1.5;
+    p1.y = 1.5;
+    p1.dir = "E";
+    // Place a bomb on (1,1)
+    stepGameState(state, { p1: { seq: 1, moveX: 0, moveY: 0, placeBomb: true } }, FIXED_DT);
+    expect(state.bombs.length).toBe(1);
+    // Block (2,1) with a destructible crate to verify bomb flies over it
+    state.tiles[tileIndex(2, 1, state.width)] = TileType.Destructible;
+    // Clear (4,1) so landing tile 3 tiles east is open floor
+    state.tiles[tileIndex(4, 1, state.width)] = TileType.Floor;
+
+    // Press placeBomb again while still standing on (1,1) -> tosses east
+    stepGameState(state, { p1: { seq: 2, moveX: 0, moveY: 0, placeBomb: true } }, FIXED_DT);
+    const bomb = state.bombs[0]!;
+    expect(bomb.tossDurationMs).toBeGreaterThan(0);
+
+    // Advance past tossDurationMs (340ms ~= 22 ticks)
+    for (let i = 0; i < 30; i++) {
+      stepGameState(state, {}, FIXED_DT);
+    }
+    expect(bomb.tossDurationMs).toBeUndefined();
+    expect(bomb.tx).toBeGreaterThanOrEqual(4);
+    expect(bomb.ty).toBe(1);
+  });
+
+  it("anti-camping bot leaves a clear corner and patrols toward the opponent/center", () => {
+    const state = createMatchState({
+      mapId: "classic",
+      seed: 9,
+      skipCountdown: true,
+      participants: [
+        { id: "human", name: "H", characterId: "blaze", isBot: false },
+        { id: "bot1", name: "B", characterId: "frost", isBot: true, botDifficulty: "medium" },
+      ],
+    });
+    // Clear all destructible crates so bot has no adjacent crate to bomb
+    for (let i = 0; i < state.tiles.length; i++) {
+      if (state.tiles[i] === TileType.Destructible) state.tiles[i] = TileType.Floor;
+    }
+    const human = state.players[0]!;
+    const bot = state.players[1]!;
+    human.x = 6.5;
+    human.y = 5.5;
+    bot.x = 11.5;
+    bot.y = 1.5;
+    const mem = createBotMemory();
+    const input = computeBotInput(state, "bot1", mem);
+    expect(Math.abs(input.moveX) + Math.abs(input.moveY)).toBeGreaterThan(0);
+  });
 });

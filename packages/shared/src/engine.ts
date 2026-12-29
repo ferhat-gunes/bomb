@@ -2,6 +2,8 @@ import {
   BASE_PLAYER_SPEED_TILES,
   BOMB_COLLISION_RADIUS,
   BOMB_FUSE_MS,
+  BOMB_TOSS_DISTANCE_TILES,
+  BOMB_TOSS_DURATION_MS,
   CORNER_SLIDE_THRESHOLD,
   COUNTDOWN_DURATION_MS,
   DAMAGE_IFRAMES_MS,
@@ -144,7 +146,7 @@ function isSolidTile(t: TileType): boolean {
 }
 
 function bombAtTile(state: GameState, tx: number, ty: number): BombState | undefined {
-  return state.bombs.find((b) => b.tx === tx && b.ty === ty);
+  return state.bombs.find((b) => !b.tossDurationMs && b.tx === tx && b.ty === ty);
 }
 
 function playerOverlapsTile(px: number, py: number, tx: number, ty: number, radius = PLAYER_HITBOX_RADIUS): boolean {
@@ -196,6 +198,7 @@ function canStandAt(state: GameState, x: number, y: number, player: PlayerState)
   }
 
   for (const b of state.bombs) {
+    if (b.tossDurationMs) continue;
     if (b.passThroughIds.includes(player.id)) continue;
     if (Math.hypot(x - b.x, y - b.y) < BOMB_SOLID_DIST) {
       return false;
@@ -226,6 +229,60 @@ function tryKickBomb(state: GameState, player: PlayerState, dx: number, dy: numb
   bomb.slideDx = adx;
   bomb.slideDy = ady;
   state.events.push({ type: "bomb_kicked", tx: bomb.tx, ty: bomb.ty, playerId: player.id });
+}
+
+function findTossLandingTile(
+  state: GameState,
+  startTx: number,
+  startTy: number,
+  dx: number,
+  dy: number
+): { tx: number; ty: number } | null {
+  const maxDim = Math.max(state.width, state.height);
+  const isValidLanding = (tx: number, ty: number) =>
+    tx >= 1 &&
+    tx <= state.width - 2 &&
+    ty >= 1 &&
+    ty <= state.height - 2 &&
+    getTile(state, tx, ty) === TileType.Floor &&
+    !bombAtTile(state, tx, ty);
+
+  // Forward scan starting at BOMB_TOSS_DISTANCE_TILES (flies over walls/crates/bombs)
+  for (let dist = BOMB_TOSS_DISTANCE_TILES; dist <= maxDim; dist++) {
+    const tx = startTx + dx * dist;
+    const ty = startTy + dy * dist;
+    if (tx < 1 || tx > state.width - 2 || ty < 1 || ty > state.height - 2) break;
+    if (isValidLanding(tx, ty)) return { tx, ty };
+  }
+
+  // Fallback backward scan from BOMB_TOSS_DISTANCE_TILES - 1 down to 1
+  for (let dist = BOMB_TOSS_DISTANCE_TILES - 1; dist >= 1; dist--) {
+    const tx = startTx + dx * dist;
+    const ty = startTy + dy * dist;
+    if (isValidLanding(tx, ty)) return { tx, ty };
+  }
+
+  return null;
+}
+
+function tryTossBomb(state: GameState, player: PlayerState, bomb: BombState): boolean {
+  if (!player.hasKick || bomb.tossDurationMs) return false;
+  const dx = player.dir === "E" ? 1 : player.dir === "W" ? -1 : 0;
+  const dy = player.dir === "S" ? 1 : player.dir === "N" ? -1 : 0;
+  const land = findTossLandingTile(state, bomb.tx, bomb.ty, dx, dy);
+  if (!land) return false;
+
+  bomb.slideDx = 0;
+  bomb.slideDy = 0;
+  bomb.passThroughIds = [];
+  bomb.tossStartX = bomb.x;
+  bomb.tossStartY = bomb.y;
+  bomb.tossTargetX = land.tx + 0.5;
+  bomb.tossTargetY = land.ty + 0.5;
+  bomb.tossElapsedMs = 0;
+  bomb.tossDurationMs = BOMB_TOSS_DURATION_MS;
+  state.events.push({ type: "bomb_kicked", tx: bomb.tx, ty: bomb.ty, playerId: player.id });
+  return true;
 }
 
 function movePlayerWithCornerSlide(state: GameState, player: PlayerState, ix: number, iy: number, dt: number): void {
@@ -451,7 +508,39 @@ function detonateBombs(state: GameState, initialBombIds: string[], isChainStart 
 }
 
 function updateSlidingBombs(state: GameState, dt: number): void {
+  const dtMs = dt * 1000;
   for (const bomb of state.bombs) {
+    // Airborne thrown bombs fly over walls, blocks and players
+    if (bomb.tossDurationMs) {
+      bomb.tossElapsedMs = (bomb.tossElapsedMs ?? 0) + dtMs;
+      const t = Math.min(1, bomb.tossElapsedMs / bomb.tossDurationMs);
+      const sx = bomb.tossStartX ?? bomb.x;
+      const sy = bomb.tossStartY ?? bomb.y;
+      const tx = bomb.tossTargetX ?? bomb.x;
+      const ty = bomb.tossTargetY ?? bomb.y;
+      bomb.x = sx + (tx - sx) * t;
+      bomb.y = sy + (ty - sy) * t;
+      bomb.tx = Math.floor(bomb.x);
+      bomb.ty = Math.floor(bomb.y);
+
+      if (t >= 1) {
+        bomb.x = tx;
+        bomb.y = ty;
+        bomb.tx = Math.floor(tx);
+        bomb.ty = Math.floor(ty);
+        delete bomb.tossStartX;
+        delete bomb.tossStartY;
+        delete bomb.tossTargetX;
+        delete bomb.tossTargetY;
+        delete bomb.tossElapsedMs;
+        delete bomb.tossDurationMs;
+        bomb.passThroughIds = state.players
+          .filter((p) => p.alive && Math.hypot(p.x - bomb.x, p.y - bomb.y) < BOMB_SOLID_DIST)
+          .map((p) => p.id);
+      }
+      continue;
+    }
+
     // Update passThroughIds: remove players once they clear the bomb's circle radius
     if (bomb.passThroughIds.length > 0) {
       bomb.passThroughIds = bomb.passThroughIds.filter((pid) => {
@@ -666,10 +755,17 @@ export function stepGameState(
       }
       movePlayerWithCornerSlide(state, player, input.moveX, input.moveY, dt);
 
-      if (input.placeBomb && player.activeBombs < player.maxBombs) {
+      if (input.placeBomb) {
         const tx = Math.floor(player.x);
         const ty = Math.floor(player.y);
-        if (!isSolidTile(getTile(state, tx, ty)) && !bombAtTile(state, tx, ty)) {
+        const existingBomb = bombAtTile(state, tx, ty);
+        if (existingBomb && player.hasKick) {
+          tryTossBomb(state, player, existingBomb);
+        } else if (
+          !existingBomb &&
+          player.activeBombs < player.maxBombs &&
+          !isSolidTile(getTile(state, tx, ty))
+        ) {
           const overlappingIds = state.players
             .filter((p) => p.alive && Math.hypot(p.x - (tx + 0.5), p.y - (ty + 0.5)) < 0.48)
             .map((p) => p.id);
@@ -702,6 +798,10 @@ export function stepGameState(
   // 3. Bomb fuses & chain detonation on existing flames
   const toDetonate: string[] = [];
   for (const bomb of state.bombs) {
+    if (bomb.tossDurationMs) {
+      bomb.fuseMs = Math.max(200, bomb.fuseMs - dtMs);
+      continue;
+    }
     bomb.fuseMs -= dtMs;
     const onFlame = state.flames.some((f) => f.tx === bomb.tx && f.ty === bomb.ty);
     if (bomb.fuseMs <= 0 || onFlame) {

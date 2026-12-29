@@ -953,7 +953,8 @@ body,
 
 .bomb-touch-btn {
   position: fixed;
-  right: max(14px, env(safe-area-inset-right));
+  left: max(14px, env(safe-area-inset-left));
+  right: auto;
   bottom: max(14px, env(safe-area-inset-bottom));
   width: 74px;
   height: 74px;
@@ -971,6 +972,12 @@ body,
   gap: 4px;
   cursor: pointer;
   touch-action: none;
+}
+
+.bomb-touch-btn.toss-ready {
+  border-color: #38bdf8;
+  background: #0369a1;
+  box-shadow: inset 3px 3px 0 rgba(255, 255, 255, 0.28), inset -3px -3px 0 rgba(0, 0, 0, 0.45), 0 4px 0 #082f49;
 }
 
 .bomb-touch-btn:active {

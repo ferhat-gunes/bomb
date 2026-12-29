@@ -61,13 +61,19 @@ export interface BombState {
   ownerId: string;
   tx: number; // integer tile x
   ty: number; // integer tile y
-  x: number; // tile-space center (for sliding bombs)
+  x: number; // tile-space center (for sliding / thrown bombs)
   y: number;
   range: number;
   fuseMs: number;
   slideDx: number; // -1 | 0 | 1
   slideDy: number; // -1 | 0 | 1
   passThroughIds: string[];
+  tossStartX?: number;
+  tossStartY?: number;
+  tossTargetX?: number;
+  tossTargetY?: number;
+  tossElapsedMs?: number;
+  tossDurationMs?: number;
 }
 
 export type FlamePart = "center" | "arm_h" | "arm_v" | "tip_n" | "tip_s" | "tip_e" | "tip_w";

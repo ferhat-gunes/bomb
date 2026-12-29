@@ -153,8 +153,9 @@ export class GameRenderer {
       );
     }
 
-    // 4. Bombs + fuse sparks
+    // 4. Ground Bombs + fuse sparks
     for (const b of state.bombs) {
+      if (b.tossDurationMs) continue;
       const fuseRatio = Math.max(0, b.fuseMs / 2400);
       const fps = fuseRatio < 0.3 ? 14 : 7;
       const frame = Math.floor((this.timeMs / 1000) * fps) % 4;
@@ -218,6 +219,31 @@ export class GameRenderer {
     renderItems.sort((a, b) => a.sortY - b.sortY);
     for (const item of renderItems) {
       item.draw();
+    }
+
+    // 6.5 Airborne thrown bombs (fly over walls, blocks and players)
+    for (const b of state.bombs) {
+      if (!b.tossDurationMs) continue;
+      const t = Math.min(1, (b.tossElapsedMs ?? 0) / b.tossDurationMs);
+      const arcHeight = Math.sin(t * Math.PI) * 44;
+      const groundCx = Math.round(b.x * TILE_SIZE);
+      const groundCy = Math.round(b.y * TILE_SIZE + 14);
+      const shadowScale = 1 - 0.35 * Math.sin(t * Math.PI);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(groundCx, groundCy, 16 * shadowScale, 7 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,0.42)";
+      ctx.fill();
+      ctx.restore();
+
+      const frame = Math.floor((this.timeMs / 1000) * 12) % 4;
+      const bx = Math.round(b.x * TILE_SIZE - TILE_SIZE / 2);
+      const by = Math.round(b.y * TILE_SIZE - TILE_SIZE / 2 - arcHeight);
+      ctx.drawImage(atlas.bomb, frame * 64, 0, 64, 64, bx, by, TILE_SIZE, TILE_SIZE);
+
+      const sparkFrame = Math.floor((this.timeMs / 1000) * 16) % 8;
+      ctx.drawImage(atlas.fuseSpark, sparkFrame * 32, 0, 32, 32, bx + 20, by - 4, 32, 32);
     }
 
     // 7. Foreground PixelFX
