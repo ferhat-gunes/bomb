@@ -330,4 +330,25 @@ describe("BOMB Core Mechanics", () => {
     expect(state.phase).toBe("finished");
     expect(state.winnerId).toBeTruthy();
   });
+
+  it("supports late-turn corner assist when player slightly overshoots into pillar row", () => {
+    const state = createMatchState({
+      mapId: "classic",
+      seed: 1,
+      skipCountdown: true,
+      participants: [
+        { id: "p1", name: "P1", characterId: "blaze", isBot: false },
+        { id: "p2", name: "P2", characterId: "frost", isBot: false },
+      ],
+    });
+    const p1 = state.players[0]!;
+    // Pillar at (2, 2). Player overshot slightly into row 2 (y = 2.15), pressing RIGHT toward open row 1
+    p1.x = 1.65;
+    p1.y = 2.15;
+    for (let i = 0; i < 20; i++) {
+      stepGameState(state, { p1: { seq: i + 1, moveX: 1, moveY: 0, placeBomb: false } }, FIXED_DT);
+    }
+    expect(p1.y).toBeLessThan(2.0);
+    expect(p1.x).toBeGreaterThan(1.85);
+  });
 });

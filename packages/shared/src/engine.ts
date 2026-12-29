@@ -248,31 +248,48 @@ function movePlayerWithCornerSlide(state: GameState, player: PlayerState, ix: nu
   const speed = BASE_PLAYER_SPEED_TILES + player.speedTier * SPEED_STEP_TILES;
   const stepDist = speed * dt;
 
-  // Move X with corner sliding
+  // Move X with enhanced early & late corner sliding
   if (Math.abs(nx) > 0.01) {
     const targetX = player.x + nx * stepDist;
     if (canStandAt(state, targetX, player.y, player)) {
       player.x = targetX;
     } else {
       tryKickBomb(state, player, Math.sign(nx), 0);
-      // Corner slide along Y toward nearest open corridor center
       const curTy = Math.floor(player.y);
       const centerY = curTy + 0.5;
-      const offset = player.y - centerY;
-      const aheadTx = Math.floor(player.x + Math.sign(nx) * (PLAYER_HITBOX_RADIUS + 0.15));
-      if (Math.abs(offset) <= CORNER_SLIDE_THRESHOLD) {
-        if (!isCellBlockedForPlayer(state, aheadTx, curTy, player).blocked) {
-          const slideDir = Math.sign(centerY - player.y);
-          const slideY = player.y + slideDir * Math.min(stepDist, Math.abs(centerY - player.y));
+      const aheadTx = Math.floor(player.x + Math.sign(nx) * (PLAYER_HITBOX_RADIUS + 0.18));
+      const slideStep = stepDist * 1.2;
+      let slid = false;
+
+      if (Math.abs(player.y - centerY) <= CORNER_SLIDE_THRESHOLD && !isCellBlockedForPlayer(state, aheadTx, curTy, player).blocked) {
+        const slideDir = Math.sign(centerY - player.y);
+        const slideY = player.y + slideDir * Math.min(slideStep, Math.abs(centerY - player.y));
+        if (canStandAt(state, player.x, slideY, player)) {
+          player.y = slideY;
+          slid = true;
+        }
+      }
+
+      if (!slid) {
+        const adjTy = player.y < centerY ? curTy - 1 : curTy + 1;
+        const adjCenterY = adjTy + 0.5;
+        if (Math.abs(player.y - adjCenterY) <= 0.88 && !isCellBlockedForPlayer(state, aheadTx, adjTy, player).blocked) {
+          const slideDir = Math.sign(adjCenterY - player.y);
+          const slideY = player.y + slideDir * Math.min(slideStep, Math.abs(adjCenterY - player.y));
           if (canStandAt(state, player.x, slideY, player)) {
             player.y = slideY;
+            slid = true;
           }
         }
+      }
+
+      if (slid && canStandAt(state, targetX, player.y, player)) {
+        player.x = targetX;
       }
     }
   }
 
-  // Move Y with corner sliding
+  // Move Y with enhanced early & late corner sliding
   if (Math.abs(ny) > 0.01) {
     const targetY = player.y + ny * stepDist;
     if (canStandAt(state, player.x, targetY, player)) {
@@ -281,16 +298,34 @@ function movePlayerWithCornerSlide(state: GameState, player: PlayerState, ix: nu
       tryKickBomb(state, player, 0, Math.sign(ny));
       const curTx = Math.floor(player.x);
       const centerX = curTx + 0.5;
-      const offset = player.x - centerX;
-      const aheadTy = Math.floor(player.y + Math.sign(ny) * (PLAYER_HITBOX_RADIUS + 0.15));
-      if (Math.abs(offset) <= CORNER_SLIDE_THRESHOLD) {
-        if (!isCellBlockedForPlayer(state, curTx, aheadTy, player).blocked) {
-          const slideDir = Math.sign(centerX - player.x);
-          const slideX = player.x + slideDir * Math.min(stepDist, Math.abs(centerX - player.x));
+      const aheadTy = Math.floor(player.y + Math.sign(ny) * (PLAYER_HITBOX_RADIUS + 0.18));
+      const slideStep = stepDist * 1.2;
+      let slid = false;
+
+      if (Math.abs(player.x - centerX) <= CORNER_SLIDE_THRESHOLD && !isCellBlockedForPlayer(state, curTx, aheadTy, player).blocked) {
+        const slideDir = Math.sign(centerX - player.x);
+        const slideX = player.x + slideDir * Math.min(slideStep, Math.abs(centerX - player.x));
+        if (canStandAt(state, slideX, player.y, player)) {
+          player.x = slideX;
+          slid = true;
+        }
+      }
+
+      if (!slid) {
+        const adjTx = player.x < centerX ? curTx - 1 : curTx + 1;
+        const adjCenterX = adjTx + 0.5;
+        if (Math.abs(player.x - adjCenterX) <= 0.88 && !isCellBlockedForPlayer(state, adjTx, aheadTy, player).blocked) {
+          const slideDir = Math.sign(adjCenterX - player.x);
+          const slideX = player.x + slideDir * Math.min(slideStep, Math.abs(adjCenterX - player.x));
           if (canStandAt(state, slideX, player.y, player)) {
             player.x = slideX;
+            slid = true;
           }
         }
+      }
+
+      if (slid && canStandAt(state, player.x, targetY, player)) {
+        player.y = targetY;
       }
     }
   }

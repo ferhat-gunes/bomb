@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { GameState } from "@bomb/shared";
 import { JoystickVisual } from "../game/controls.js";
 
@@ -13,7 +13,6 @@ interface GameScreenProps {
   stageRef: React.RefObject<HTMLDivElement | null>;
   onToggleMute: () => void;
   onBombButton: () => void;
-  onDpadChange: (dx: number, dy: number) => void;
   onCycleSpectate: () => void;
   onExit: () => void;
 }
@@ -36,44 +35,12 @@ export function GameScreen({
   stageRef,
   onToggleMute,
   onBombButton,
-  onDpadChange,
   onCycleSpectate,
   onExit,
 }: GameScreenProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [activeDir, setActiveDir] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
-  const dpadRef = useRef<HTMLDivElement | null>(null);
   const local = hudState?.players.find((p) => p.id === localPlayerId);
   const countdownSec = hudState?.phase === "countdown" ? Math.ceil(hudState.countdownMs / 1000) : null;
-
-  const updateDpadFromPoint = (clientX: number, clientY: number) => {
-    const el = dpadRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = clientX - cx;
-    const dy = clientY - cy;
-    if (Math.hypot(dx, dy) < 10) {
-      setActiveDir({ dx: 0, dy: 0 });
-      onDpadChange(0, 0);
-      return;
-    }
-    if (Math.abs(dx) >= Math.abs(dy)) {
-      const s = Math.sign(dx);
-      setActiveDir({ dx: s, dy: 0 });
-      onDpadChange(s, 0);
-    } else {
-      const s = Math.sign(dy);
-      setActiveDir({ dx: 0, dy: s });
-      onDpadChange(0, s);
-    }
-  };
-
-  const clearDpad = () => {
-    setActiveDir({ dx: 0, dy: 0 });
-    onDpadChange(0, 0);
-  };
 
   const toggleFullscreen = async () => {
     try {
@@ -243,47 +210,6 @@ export function GameScreen({
           İZLENİYOR: {spectatingName} [TAB]
         </button>
       )}
-
-      {/* Bottom-Left: Translucent Draggable Pixel D-Pad */}
-      <div
-        ref={dpadRef}
-        data-dpad="true"
-        className="dpad-wrap"
-        onTouchStart={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const t = e.changedTouches[0];
-          if (t) updateDpadFromPoint(t.clientX, t.clientY);
-        }}
-        onTouchMove={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const t = e.changedTouches[0];
-          if (t) updateDpadFromPoint(t.clientX, t.clientY);
-        }}
-        onTouchEnd={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          clearDpad();
-        }}
-        onTouchCancel={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          clearDpad();
-        }}
-        onMouseDown={(e) => {
-          e.stopPropagation();
-          updateDpadFromPoint(e.clientX, e.clientY);
-        }}
-        onMouseUp={clearDpad}
-        onMouseLeave={clearDpad}
-      >
-        <div className={`dpad-btn dpad-up ${activeDir.dy === -1 ? "active" : ""}`}>▲</div>
-        <div className={`dpad-btn dpad-left ${activeDir.dx === -1 ? "active" : ""}`}>◀</div>
-        <div className="dpad-center" />
-        <div className={`dpad-btn dpad-right ${activeDir.dx === 1 ? "active" : ""}`}>▶</div>
-        <div className={`dpad-btn dpad-down ${activeDir.dy === 1 ? "active" : ""}`}>▼</div>
-      </div>
 
       {joystick.active && (
         <>

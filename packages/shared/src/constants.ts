@@ -26,9 +26,9 @@ export const INITIAL_FIRE_RANGE = 2;
 export const MAX_BOMBS = 8;
 export const MAX_RANGE = 8;
 
-export const PLAYER_HITBOX_RADIUS = 0.32;
-export const BOMB_COLLISION_RADIUS = 0.30;
-export const CORNER_SLIDE_THRESHOLD = 0.42;
+export const PLAYER_HITBOX_RADIUS = 0.29;
+export const BOMB_COLLISION_RADIUS = 0.31;
+export const CORNER_SLIDE_THRESHOLD = 0.52;
 
 export const POWERUP_DROP_CHANCE = 0.55;
 export const POWERUP_WEIGHTS: ReadonlyArray<{ type: "bomb_up" | "fire_up" | "speed_up" | "kick" | "shield"; weight: number }> = [

@@ -100,7 +100,7 @@ export function OnlineRoomScreen({
                   className="room-slot"
                   style={{ borderColor: slot.playerId === playerId ? slot.ringColor : "var(--border)" }}
                 >
-                  <SpritePreview characterId={slot.characterId} mode="idle" size={40} />
+                  <SpritePreview characterId={slot.characterId} mode="idle" size={48} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 800, fontSize: "0.78rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {slot.name}
@@ -123,7 +123,7 @@ export function OnlineRoomScreen({
               ◀
             </button>
             <div className="room-hero-info">
-              <SpritePreview characterId={myHero.id} mode="walk" size={64} />
+              <SpritePreview characterId={myHero.id} mode="walk" size={112} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="pixel-title" style={{ fontSize: "0.82rem", color: myHero.accent }}>
                   {myHero.name.toUpperCase()}

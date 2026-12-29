@@ -56,14 +56,14 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pDesk.getByRole("button", { name: "BOTA KARŞI" }).waitFor();
     await pDesk.getByRole("button", { name: "ONLINE" }).waitFor();
 
-    const homeCheck = await pDesk.evaluate(() => {
+    await pDesk.waitForFunction(() => {
       const logo = document.querySelector("img.hero-logo");
-      const parade = document.querySelector(".parade-strip");
-      return {
-        logoLoaded: Boolean(logo && logo.complete && logo.naturalWidth > 0),
-        hasParade: Boolean(parade),
-      };
-    });
+      return Boolean(logo && logo.complete && logo.naturalWidth > 0);
+    }, { timeout: 15000 });
+    const homeCheck = await pDesk.evaluate(() => ({
+      logoLoaded: Boolean(document.querySelector("img.hero-logo")?.naturalWidth),
+      hasParade: Boolean(document.querySelector(".parade-strip")),
+    }));
     if (!homeCheck.logoLoaded || homeCheck.hasParade) {
       throw new Error(`Home logo/parade check failed: ${JSON.stringify(homeCheck)}`);
     }
@@ -82,10 +82,15 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pDesk.getByRole("button", { name: "BOTA KARŞI" }).click();
     await pDesk.getByText("1/2 KAHRAMAN SEÇ").waitFor();
     await assertNoOverflow(pDesk, "desktop-hero");
+    const heroCanvasW = await pDesk.locator(".hero-pedestal canvas").evaluate((c) => c.getBoundingClientRect().width);
+    if (heroCanvasW < 180) {
+      throw new Error(`Expected larger desktop hero preview (>=180px), got ${heroCanvasW}px`);
+    }
     await pDesk.getByRole("button", { name: "Sonraki Kahraman" }).click();
     await pDesk.getByRole("button", { name: "Sonraki Kahraman" }).click();
     await pDesk.getByText("TERRA").waitFor();
     await pDesk.getByText(/Doğa Direnci/i).waitFor();
+    await pDesk.waitForTimeout(150);
     await pDesk.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_desktop_hero.png") });
 
     // Step 2: Map Carousel
@@ -126,7 +131,12 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pMob.getByRole("button", { name: "BOTA KARŞI" }).click();
     await pMob.getByText("1/2 KAHRAMAN SEÇ").waitFor();
     await assertNoOverflow(pMob, "mobile-hero");
+    const mobHeroCanvasW = await pMob.locator(".hero-pedestal canvas").evaluate((c) => c.getBoundingClientRect().width);
+    if (mobHeroCanvasW < 180) {
+      throw new Error(`Expected larger mobile hero preview (>=180px), got ${mobHeroCanvasW}px`);
+    }
     await pMob.getByRole("button", { name: "Sonraki Kahraman" }).click();
+    await pMob.waitForTimeout(150);
     await pMob.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_mobile_hero.png") });
 
     await pMob.getByRole("button", { name: /DEVAM/i }).click();
@@ -135,7 +145,10 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pMob.getByRole("button", { name: "BAŞLA!" }).click();
 
     await pMob.locator("canvas.stage-canvas").waitFor();
-    await pMob.locator('[data-dpad="true"]').waitFor({ state: "visible" });
+    const dpadCount = await pMob.locator('[data-dpad="true"]').count();
+    if (dpadCount !== 0) {
+      throw new Error(`Expected D-Pad arrows to be removed, found ${dpadCount}`);
+    }
     await pMob.locator('[data-bomb-btn="true"]').waitFor({ state: "visible" });
     await assertNoOverflow(pMob, "mobile-game");
     await assertFullscreenCanvasDrawn(pMob, "mobile-bot-game");
@@ -143,7 +156,7 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pMob.waitForTimeout(300);
     await pMob.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_mobile_game.png") });
     await ctxMob.close();
-    console.log("PASS: Check 2 (Mobile 390x844 + Zero Scroll + D-Pad + Bomb Button)");
+    console.log("PASS: Check 2 (Mobile 390x844 + Zero Scroll + Large Hero + No Arrows + Bomb Button)");
 
     // 3. 2-PLAYER ONLINE LOBBY + ZERO GHOST LOBBY CLEANUP
     const ctxHost = await browser.newContext({ viewport: { width: 1280, height: 800 } });

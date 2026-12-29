@@ -128,10 +128,6 @@ export class LocalMatchRunner {
     this.inputCtrl.triggerTouchBomb();
   }
 
-  setDpadDirection(dx: number, dy: number): void {
-    this.inputCtrl.setDpadDirection(dx, dy);
-  }
-
   cycleSpectate(): void {
     const living = this.state.players.filter((p) => p.alive && p.id !== this.localPlayerId);
     if (living.length > 0) {

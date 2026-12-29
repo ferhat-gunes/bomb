@@ -389,9 +389,6 @@ export function App() {
         stageRef={stageRef}
         onToggleMute={() => setMuted(sound.toggleMute())}
         onBombButton={() => (isOnline ? onlineRunnerRef.current?.triggerBomb() : localRunnerRef.current?.triggerBomb())}
-        onDpadChange={(dx, dy) =>
-          isOnline ? onlineRunnerRef.current?.setDpadDirection(dx, dy) : localRunnerRef.current?.setDpadDirection(dx, dy)
-        }
         onCycleSpectate={() => (isOnline ? onlineRunnerRef.current?.cycleSpectate() : localRunnerRef.current?.cycleSpectate())}
         onExit={() => (isOnline ? leaveOnlineRoom() : setScreen("home"))}
       />

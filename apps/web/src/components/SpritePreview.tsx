@@ -12,19 +12,22 @@ export function SpritePreview({ characterId, mode = "walk", size = 56 }: SpriteP
   useEffect(() => {
     let alive = true;
     let raf = 0;
+    const canvas0 = canvasRef.current;
+    if (canvas0) {
+      const ctx0 = canvas0.getContext("2d");
+      ctx0?.clearRect(0, 0, size, size);
+    }
     const img = new Image();
     const src =
       mode === "victory"
         ? `/assets/characters/${characterId}/emotes.png`
         : `/assets/characters/${characterId}/${mode}.png`;
-    img.src = src;
 
     const frameCount = mode === "victory" ? 4 : 8;
     const fps = mode === "idle" ? 5 : mode === "victory" ? 6 : 9;
     const t0 = performance.now();
 
-    const draw = (now: number) => {
-      if (!alive) return;
+    const drawFrame = (now: number) => {
       const canvas = canvasRef.current;
       if (canvas && img.complete && img.naturalWidth > 0) {
         const ctx = canvas.getContext("2d");
@@ -35,6 +38,16 @@ export function SpritePreview({ characterId, mode = "walk", size = 56 }: SpriteP
           ctx.drawImage(img, frame * 64, 0, 64, 64, 0, 0, size, size);
         }
       }
+    };
+
+    img.onload = () => {
+      if (alive) drawFrame(performance.now());
+    };
+    img.src = src;
+
+    const draw = (now: number) => {
+      if (!alive) return;
+      drawFrame(now);
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);

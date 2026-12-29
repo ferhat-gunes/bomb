@@ -73,7 +73,7 @@ export function BotSetupScreen({ username, onBack, onStart }: BotSetupScreenProp
 
               <div className="hero-showcase">
                 <div className="hero-pedestal">
-                  <SpritePreview characterId={hero.id} mode="walk" size={108} />
+                  <SpritePreview characterId={hero.id} mode="walk" size={192} />
                 </div>
                 <div className="pixel-title" style={{ fontSize: "1.15rem", color: hero.accent }}>
                   {hero.name.toUpperCase()}
