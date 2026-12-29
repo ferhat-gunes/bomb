@@ -1,4 +1,4 @@
-const CACHE_NAME = "bomb-pwa-v5";
+const CACHE_NAME = "bomb-pwa-v6";
 
 const CHAR_IDS = [
   "blaze",
@@ -29,6 +29,7 @@ const PRECACHE_URLS = [
   "/",
   "/index.html",
   "/manifest.json",
+  "/assets/icons/icon-180.png",
   "/assets/icons/icon-192.png",
   "/assets/icons/icon-512.png",
   "/assets/icons/icon-maskable-512.png",

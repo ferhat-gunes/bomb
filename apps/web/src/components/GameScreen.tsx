@@ -113,8 +113,8 @@ export function GameScreen({
             <span
               className="pixelated"
               style={{
-                width: 22,
-                height: 22,
+                width: 24,
+                height: 24,
                 display: "inline-block",
                 backgroundImage: `url(/assets/characters/${p.characterId}/idle.png)`,
                 backgroundSize: "800% 400%",
@@ -124,8 +124,8 @@ export function GameScreen({
               }}
             />
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              <span style={{ fontWeight: 700, fontSize: "0.7rem", lineHeight: 1 }}>
-                {p.name.slice(0, 8)} <strong style={{ color: "var(--gold)" }}>{p.kills}✦</strong>
+              <span style={{ fontWeight: 700, fontSize: "11px", lineHeight: 1 }}>
+                {p.name.slice(0, 7)} <strong style={{ color: "var(--gold)" }}>{p.kills}✦</strong>
               </span>
               <div className="hud-hearts">
                 {Array.from({ length: p.maxHp }).map((_, i) => (
@@ -228,14 +228,20 @@ export function GameScreen({
             {pingMs}ms
           </span>
         )}
-        <button className="hud-icon-btn" onClick={onToggleMute} title="Ses">
-          {muted ? "🔇" : "🔊"}
+        <button className="hud-icon-btn" onClick={onToggleMute} title="Ses" aria-label="Ses">
+          <PixelSoundIcon muted={muted} />
         </button>
-        <button className="hud-icon-btn" onClick={() => void toggleFullscreen()} title="Tam Ekran">
-          {isFullscreen ? "❐" : "⛶"}
+        <button className="hud-icon-btn" onClick={() => void toggleFullscreen()} title="Tam Ekran" aria-label="Tam Ekran">
+          <PixelFullscreenIcon active={isFullscreen} />
         </button>
-        <button className="hud-icon-btn" onClick={onExit} title="Çıkış" style={{ borderColor: "var(--danger)", color: "#fca5a5" }}>
-          ✕
+        <button
+          className="hud-icon-btn"
+          onClick={onExit}
+          title="Çıkış"
+          aria-label="Çıkış"
+          style={{ borderColor: "var(--danger)", color: "#fca5a5" }}
+        >
+          <PixelCloseIcon />
         </button>
       </div>
 
@@ -289,5 +295,72 @@ export function GameScreen({
         <span>{canTossHere ? "FIRLAT" : "BOMBA"}</span>
       </button>
     </div>
+  );
+}
+
+function PixelSoundIcon({ muted }: { muted: boolean }) {
+  return (
+    <svg width="24" height="24" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="2" y="6" width="3" height="4" fill="#f8fafc" />
+      <rect x="5" y="4" width="2" height="8" fill="#f8fafc" />
+      <rect x="7" y="2" width="2" height="12" fill="#f8fafc" />
+      {muted ? (
+        <>
+          <rect x="11" y="5" width="2" height="2" fill="#ef4444" />
+          <rect x="13" y="7" width="2" height="2" fill="#ef4444" />
+          <rect x="11" y="9" width="2" height="2" fill="#ef4444" />
+          <rect x="13" y="5" width="2" height="2" fill="#ef4444" />
+          <rect x="11" y="7" width="2" height="2" fill="#ef4444" />
+          <rect x="13" y="9" width="2" height="2" fill="#ef4444" />
+        </>
+      ) : (
+        <>
+          <rect x="11" y="6" width="1" height="4" fill="#38bdf8" />
+          <rect x="13" y="4" width="1" height="8" fill="#38bdf8" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function PixelFullscreenIcon({ active }: { active: boolean }) {
+  return (
+    <svg width="24" height="24" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      {active ? (
+        <>
+          <rect x="4" y="4" width="8" height="2" fill="#f8fafc" />
+          <rect x="4" y="10" width="8" height="2" fill="#f8fafc" />
+          <rect x="4" y="6" width="2" height="4" fill="#f8fafc" />
+          <rect x="10" y="6" width="2" height="4" fill="#f8fafc" />
+        </>
+      ) : (
+        <>
+          <rect x="2" y="2" width="4" height="2" fill="#f8fafc" />
+          <rect x="2" y="4" width="2" height="2" fill="#f8fafc" />
+          <rect x="10" y="2" width="4" height="2" fill="#f8fafc" />
+          <rect x="12" y="4" width="2" height="2" fill="#f8fafc" />
+          <rect x="2" y="12" width="4" height="2" fill="#f8fafc" />
+          <rect x="2" y="10" width="2" height="2" fill="#f8fafc" />
+          <rect x="10" y="12" width="4" height="2" fill="#f8fafc" />
+          <rect x="12" y="10" width="2" height="2" fill="#f8fafc" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function PixelCloseIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="3" y="3" width="2" height="2" fill="#fca5a5" />
+      <rect x="5" y="5" width="2" height="2" fill="#fca5a5" />
+      <rect x="7" y="7" width="2" height="2" fill="#fca5a5" />
+      <rect x="9" y="9" width="2" height="2" fill="#fca5a5" />
+      <rect x="11" y="11" width="2" height="2" fill="#fca5a5" />
+      <rect x="11" y="3" width="2" height="2" fill="#fca5a5" />
+      <rect x="9" y="5" width="2" height="2" fill="#fca5a5" />
+      <rect x="5" y="9" width="2" height="2" fill="#fca5a5" />
+      <rect x="3" y="11" width="2" height="2" fill="#fca5a5" />
+    </svg>
   );
 }

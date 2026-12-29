@@ -179,6 +179,18 @@ async function assertFullscreenCanvasDrawn(page, label) {
     if (bombBtnLeft >= 100) {
       throw new Error(`Expected bomb button on left side (<100px), got left=${bombBtnLeft}px`);
     }
+    const hudBtnCheck = await pMob.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll(".hud-icon-btn"));
+      const minW = Math.min(...btns.map((b) => b.getBoundingClientRect().width));
+      const minH = Math.min(...btns.map((b) => b.getBoundingClientRect().height));
+      const tl = document.querySelector(".hud-corner-tl")?.getBoundingClientRect();
+      const tr = document.querySelector(".hud-corner-tr")?.getBoundingClientRect();
+      const overlap = Boolean(tl && tr && tl.right > tr.left + 2 && tl.top < tr.bottom);
+      return { count: btns.length, minW, minH, overlap };
+    });
+    if (hudBtnCheck.count < 3 || hudBtnCheck.minW < 44 || hudBtnCheck.minH < 44 || hudBtnCheck.overlap) {
+      throw new Error(`Mobile HUD icon button check failed: ${JSON.stringify(hudBtnCheck)}`);
+    }
     await assertNoOverflow(pMob, "mobile-game");
     await assertFullscreenCanvasDrawn(pMob, "mobile-bot-game");
     await pMob.locator('[data-bomb-btn="true"]').tap();
