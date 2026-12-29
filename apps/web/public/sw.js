@@ -1,4 +1,4 @@
-const CACHE_NAME = "bomb-pwa-v1";
+const CACHE_NAME = "bomb-pwa-v2";
 
 const CHAR_IDS = [
   "blaze",
@@ -34,6 +34,13 @@ const PRECACHE_URLS = [
   "/assets/icons/icon-maskable-512.png",
   "/assets/props/bomb.png",
   "/assets/props/powerups.png",
+  "/assets/ui/bg_title.png",
+  "/assets/ui/bg_lobby.png",
+  "/assets/ui/bg_select.png",
+  "/assets/ui/ui_logo.png",
+  "/assets/ui/map_classic.png",
+  "/assets/ui/map_castle.png",
+  "/assets/ui/map_volcanic.png",
   "/assets/fx/manifest.json",
   ...CHAR_IDS.flatMap((id) => [
     `/assets/characters/${id}/walk.png`,

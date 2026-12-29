@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { sound } from "../game/sound.js";
-import { SpritePreview } from "./SpritePreview.js";
 
 interface HomeScreenProps {
   username: string;
@@ -10,8 +9,6 @@ interface HomeScreenProps {
   installPromptAvailable: boolean;
   onInstallApp: () => void;
 }
-
-const PARADE_CHARS = ["blaze", "frost", "terra", "volt", "nova"];
 
 export function HomeScreen({
   username,
@@ -34,106 +31,76 @@ export function HomeScreen({
   };
 
   return (
-    <div className="page-shell">
-      <div className="container">
-        <header className="brand-header">
-          <div className="brand-title">
-            <img src="/assets/icons/icon-192.png" alt="BOMB" className="brand-logo pixelated" />
-            <h1>BOMB</h1>
-          </div>
-
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+    <div className="page-shell bg-title">
+      <div className="screen-frame">
+        <header className="top-bar">
+          <div>
             {installPromptAvailable && (
               <button className="btn btn-cyan" onClick={onInstallApp}>
                 YÜKLE
               </button>
             )}
-            {username && !editing && (
-              <button
-                className="btn btn-ghost"
-                onClick={() => {
-                  sound.uiClick();
-                  setDraft(username);
-                  setEditing(true);
-                }}
-              >
-                <span style={{ color: "var(--gold)" }}>{username}</span> ✎
-              </button>
-            )}
           </div>
+          {username && !editing && (
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                sound.uiClick();
+                setDraft(username);
+                setEditing(true);
+              }}
+            >
+              <span style={{ color: "var(--gold)" }}>{username}</span> ✎
+            </button>
+          )}
         </header>
 
-        <div className="parade-strip">
-          {PARADE_CHARS.map((cid) => (
-            <SpritePreview key={cid} characterId={cid} mode="walk" size={56} />
-          ))}
-        </div>
+        <main className="home-center">
+          <img src="/assets/ui/ui_logo.png" alt="BOMB" className="hero-logo pixelated" />
 
-        {editing ? (
-          <form className="card" onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div className="pixel-title" style={{ fontSize: "0.85rem", color: "var(--gold)" }}>
-              OYUNCU ADI
-            </div>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <input
-                className="input"
-                style={{ flex: "1 1 220px" }}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder="İsim yaz..."
-                maxLength={16}
-                autoFocus
-              />
-              <button className="btn btn-primary" type="submit" disabled={!draft.trim()}>
-                GİR
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="mode-grid">
-            <div className="mode-card">
-              <h2>BOTA KARŞI</h2>
+          {editing ? (
+            <form className="card compact-card" onSubmit={handleSave}>
+              <div className="pixel-title" style={{ fontSize: "0.82rem", color: "var(--gold)" }}>
+                OYUNCU ADI
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <input
+                  className="input"
+                  style={{ flex: 1, minWidth: 0 }}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="İsim yaz..."
+                  maxLength={16}
+                  autoFocus
+                />
+                <button className="btn btn-primary" type="submit" disabled={!draft.trim()}>
+                  GİR
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="home-actions">
               <button
-                className="btn btn-primary"
+                className="btn btn-primary btn-xl"
                 onClick={() => {
                   sound.uiClick();
                   onSelectBotMode();
                 }}
               >
-                OYNA →
+                BOTA KARŞI
               </button>
-            </div>
-
-            <div className="mode-card">
-              <h2>ONLINE ARENA</h2>
               <button
-                className="btn btn-cyan"
+                className="btn btn-cyan btn-xl"
                 onClick={() => {
                   sound.uiClick();
                   onSelectOnlineMode();
                 }}
               >
-                LOBİLER →
+                ONLINE
               </button>
             </div>
-          </div>
-        )}
-
-        <div
-          className="card"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 14,
-            justifyContent: "space-between",
-            fontSize: "0.78rem",
-            color: "var(--muted)",
-            padding: "10px 14px",
-          }}
-        >
-          <span>[WASD / OK] HAREKET</span>
-          <span>[SPACE / 2×TIK] BOMBA</span>
-        </div>
+          )}
+        </main>
       </div>
     </div>
   );

@@ -224,6 +224,19 @@ export class GameRoom extends DurableObject<Env> {
       }
     }
 
+    if (meta.room.players.every((p) => !p.connected) && Object.keys(meta.disconnectDeadlines).length === 0) {
+      if (this.tickTimer) {
+        clearInterval(this.tickTimer);
+        this.tickTimer = null;
+      }
+      this.gameState = null;
+      meta.room.players = [];
+      meta.room.status = "waiting";
+      this.saveMeta();
+      await this.syncLobby();
+      return;
+    }
+
     const aggregatedEvents: GameEvent[] = [];
     for (let sub = 0; sub < SNAPSHOT_INTERVAL_TICKS; sub++) {
       const inputs: Record<string, PlayerInput> = {};
@@ -258,9 +271,16 @@ export class GameRoom extends DurableObject<Env> {
       meta.room.status = "waiting";
       meta.room.lastScoreboard = state.scoreboard;
       meta.room.lastWinnerId = state.winnerId;
+      // Prune any disconnected players so no ghost rooms linger after a match
+      meta.room.players = meta.room.players.filter((p) => p.connected);
+      if (meta.room.players.length > 0 && !meta.room.players.some((p) => p.playerId === meta.room.hostId)) {
+        meta.room.hostId = meta.room.players[0]!.playerId;
+      }
       for (const p of meta.room.players) {
+        p.isHost = p.playerId === meta.room.hostId;
         p.ready = p.isHost;
       }
+      this.reassignSlotIndices(meta.room.players);
       this.saveMeta();
       this.broadcast({ type: "match_end", state });
       this.gameState = null;
@@ -479,6 +499,32 @@ export class GameRoom extends DurableObject<Env> {
         player.ready = player.isHost;
         this.saveMeta();
         this.broadcast({ type: "room_state", room: meta.room });
+        break;
+      }
+      case "leave": {
+        if (this.gameState) {
+          const gp = this.gameState.players.find((p) => p.id === att.playerId);
+          if (gp) {
+            gp.alive = false;
+            gp.connected = false;
+          }
+        }
+        await this.removePlayer(att.playerId);
+        if (this.gameState && meta.room.players.length === 0) {
+          if (this.tickTimer) {
+            clearInterval(this.tickTimer);
+            this.tickTimer = null;
+          }
+          this.gameState = null;
+          meta.room.status = "waiting";
+          this.saveMeta();
+          await this.syncLobby();
+        }
+        try {
+          ws.close(1000, "left");
+        } catch {
+          // ignore
+        }
         break;
       }
     }

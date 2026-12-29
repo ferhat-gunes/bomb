@@ -77,9 +77,9 @@ export function OnlineLobbyListScreen({ username, onBack, onEnterRoom }: OnlineL
   };
 
   return (
-    <div className="page-shell">
-      <div className="container">
-        <div className="brand-header">
+    <div className="page-shell bg-lobby">
+      <div className="screen-frame">
+        <header className="top-bar">
           <button
             className="btn btn-ghost"
             onClick={() => {
@@ -90,77 +90,73 @@ export function OnlineLobbyListScreen({ username, onBack, onEnterRoom }: OnlineL
             ← GERİ
           </button>
           <div style={{ textAlign: "center" }}>
-            <h2 className="pixel-title" style={{ margin: 0, fontSize: "0.95rem", color: "var(--gold)" }}>
+            <h2 className="pixel-title" style={{ margin: 0, fontSize: "0.88rem", color: "var(--gold)" }}>
               ONLINE LOBİLER
             </h2>
-            <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: 4 }}>{username}</div>
+            <div style={{ fontSize: "0.74rem", color: "var(--muted)", marginTop: 3 }}>{username}</div>
           </div>
           <button className="btn btn-primary" disabled={creating} onClick={handleCreate}>
             {creating ? "..." : "+ LOBİ KUR"}
           </button>
-        </div>
+        </header>
 
         {error && (
-          <div className="card" style={{ borderColor: "var(--danger)", color: "#fca5a5" }}>
+          <div className="card compact-card" style={{ borderColor: "var(--danger)", color: "#fca5a5" }}>
             {error}
           </div>
         )}
 
-        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <main className="lobby-list-body">
           {loading ? (
-            <p style={{ margin: 0, color: "var(--muted)" }}>Lobiler yükleniyor...</p>
+            <div className="card compact-card" style={{ textAlign: "center", color: "var(--muted)" }}>
+              Lobiler yükleniyor...
+            </div>
           ) : rooms.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "20px 12px" }}>
-              <p style={{ margin: "0 0 12px", color: "var(--muted)" }}>AÇIK LOBİ YOK</p>
-              <button className="btn btn-primary" disabled={creating} onClick={handleCreate}>
-                + LOBİ KUR
+            <div className="card compact-card" style={{ textAlign: "center", display: "flex", flexDirection: "column", gap: 14, alignItems: "center" }}>
+              <div className="pixel-title" style={{ fontSize: "0.85rem", color: "var(--gold)" }}>
+                AÇIK LOBİ YOK
+              </div>
+              <button className="btn btn-primary btn-xl" disabled={creating} onClick={handleCreate}>
+                + YENİ LOBİ KUR
               </button>
             </div>
           ) : (
-            rooms.map((room) => {
-              const mapName = MAP_CONFIGS[room.mapId]?.name ?? room.mapId;
-              const canJoin = room.status === "waiting" && room.playerCount < room.maxPlayers;
-              return (
-                <div
-                  key={room.roomId}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    padding: "12px 14px",
-                    borderRadius: 12,
-                    background: "#0d1425",
-                    border: "1px solid var(--border)",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: "1rem" }}>
-                      {room.hostName} <span style={{ color: "var(--muted)", fontWeight: 500, fontSize: "0.8rem" }}>#{room.roomId}</span>
+            <div className="lobby-list-grid">
+              {rooms.map((r) => {
+                const mapName = MAP_CONFIGS[r.mapId]?.name ?? r.mapId;
+                const full = r.playerCount >= r.maxPlayers;
+                const playing = r.status === "playing";
+                return (
+                  <div key={r.roomId} className="lobby-row">
+                    <div>
+                      <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>
+                        {r.hostName} <span style={{ color: "var(--muted)", fontSize: "0.76rem" }}>#{r.roomId}</span>
+                      </div>
+                      <div style={{ fontSize: "0.76rem", color: "var(--muted)", marginTop: 3 }}>
+                        {mapName} • {r.playerCount}/{r.maxPlayers}
+                      </div>
                     </div>
-                    <div style={{ fontSize: "0.82rem", color: "var(--muted)", marginTop: 2 }}>
-                      {mapName} • {room.playerCount}/{room.maxPlayers} Oyuncu •{" "}
-                      <span style={{ color: room.status === "waiting" ? "var(--emerald)" : "var(--flame)" }}>
-                        {room.status === "waiting" ? "Bekliyor" : "Oyunda"}
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span className={`badge ${playing ? "playing" : "waiting"}`}>
+                        {playing ? "OYUNDA" : "BEKLİYOR"}
                       </span>
+                      <button
+                        className="btn btn-cyan"
+                        disabled={full || playing}
+                        onClick={() => {
+                          sound.uiClick();
+                          onEnterRoom(r.roomId);
+                        }}
+                      >
+                        {full ? "DOLU" : playing ? "OYUNDA" : "KATIL"}
+                      </button>
                     </div>
                   </div>
-                  <button
-                    className={`btn ${canJoin ? "btn-cyan" : "btn-ghost"}`}
-                    disabled={!canJoin}
-                    onClick={() => {
-                      sound.uiClick();
-                      onEnterRoom(room.roomId);
-                    }}
-                  >
-                    {canJoin ? "Katıl" : room.status === "playing" ? "Oyunda" : "Dolu"}
-                  </button>
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
           )}
-        </div>
+        </main>
       </div>
     </div>
   );

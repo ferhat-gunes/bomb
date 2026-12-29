@@ -1,4 +1,4 @@
-import { BotDifficulty, CHARACTERS, MAP_CONFIGS, MapId, RoomState } from "@bomb/shared";
+import { BotDifficulty, CHARACTERS, MAP_CONFIGS, MapId, RoomState, getCharacterMeta } from "@bomb/shared";
 import { sound } from "../game/sound.js";
 import { SpritePreview } from "./SpritePreview.js";
 
@@ -14,6 +14,8 @@ interface OnlineRoomScreenProps {
   onSetFillBots: (fillBots: boolean, diff: BotDifficulty) => void;
   onStartMatch: () => void;
 }
+
+const MAPS: MapId[] = ["classic", "castle", "volcanic"];
 
 export function OnlineRoomScreen({
   room,
@@ -33,10 +35,25 @@ export function OnlineRoomScreen({
   const totalParticipants = room ? (room.fillBots ? 4 : room.players.length) : 0;
   const canStart = isHost && allGuestsReady && totalParticipants >= 2;
 
+  const myCharIdx = Math.max(
+    0,
+    CHARACTERS.findIndex((c) => c.id === (me?.characterId ?? "blaze"))
+  );
+  const myHero = CHARACTERS[myCharIdx]!;
+  const currentMapIdx = Math.max(0, MAPS.indexOf(room?.mapId ?? "classic"));
+  const currentMapId = MAPS[currentMapIdx]!;
+  const currentMap = MAP_CONFIGS[currentMapId];
+
+  const cycleMyHero = (delta: number) => {
+    sound.uiClick();
+    const next = CHARACTERS[(myCharIdx + delta + CHARACTERS.length) % CHARACTERS.length]!;
+    onSelectCharacter(next.id);
+  };
+
   return (
-    <div className="page-shell">
-      <div className="container">
-        <div className="brand-header">
+    <div className="page-shell bg-lobby">
+      <div className="screen-frame">
+        <header className="top-bar">
           <button
             className="btn btn-ghost"
             onClick={() => {
@@ -47,214 +64,164 @@ export function OnlineRoomScreen({
             ← ÇIK
           </button>
           <div style={{ textAlign: "center" }}>
-            <h2 className="pixel-title" style={{ margin: 0, fontSize: "0.95rem", color: "var(--gold)" }}>
+            <h2 className="pixel-title" style={{ margin: 0, fontSize: "0.86rem", color: "var(--gold)" }}>
               LOBİ #{roomId}
             </h2>
-            <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: 4 }}>
+            <div style={{ fontSize: "0.72rem", color: "var(--muted)", marginTop: 3 }}>
               {room ? `${room.players.length}/4 OYUNCU` : "BAĞLANIYOR..."}
             </div>
           </div>
-          <div style={{ width: 80 }} />
-        </div>
+          <div style={{ width: 68 }} />
+        </header>
 
         {error && (
-          <div className="card" style={{ borderColor: "var(--danger)", color: "#fca5a5" }}>
+          <div className="card compact-card" style={{ borderColor: "var(--danger)", color: "#fca5a5" }}>
             {error}
           </div>
         )}
 
-        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <h3 style={{ margin: 0, fontSize: "1rem" }}>Oyuncular</h3>
-          <div className="mode-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+        <main className="room-body">
+          {/* 4 Compact Slots */}
+          <div className="room-slots-grid">
             {[0, 1, 2, 3].map((slotIdx) => {
               const slot = room?.players[slotIdx];
               if (!slot) {
                 const isBotPreview = Boolean(room?.fillBots);
                 return (
-                  <div
-                    key={slotIdx}
-                    style={{
-                      padding: 12,
-                      borderRadius: 12,
-                      border: "1px dashed var(--border)",
-                      background: "#0d1425",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      minHeight: 76,
-                      color: isBotPreview ? "var(--cyan)" : "var(--muted)",
-                      fontSize: "0.85rem",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {isBotPreview ? "🤖 Bot Slotu (Otomatik)" : "Boş Slot"}
+                  <div key={slotIdx} className="room-slot empty">
+                    {isBotPreview ? "BOT SLOTU" : "BOŞ"}
                   </div>
                 );
               }
+              const meta = getCharacterMeta(slot.characterId);
               return (
                 <div
                   key={slot.playerId}
-                  style={{
-                    padding: 10,
-                    borderRadius: 12,
-                    border: `1.5px solid ${slot.playerId === playerId ? slot.ringColor : "var(--border)"}`,
-                    background: "#0d1425",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                  }}
+                  className="room-slot"
+                  style={{ borderColor: slot.playerId === playerId ? slot.ringColor : "var(--border)" }}
                 >
-                  <SpritePreview characterId={slot.characterId} mode="walk" size={50} />
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 800, display: "flex", alignItems: "center", gap: 6 }}>
-                      <span
-                        style={{
-                          width: 9,
-                          height: 9,
-                          borderRadius: "50%",
-                          background: slot.ringColor,
-                          display: "inline-block",
-                          flexShrink: 0,
-                        }}
-                      />
-                      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {slot.name} {slot.isHost ? "👑" : ""}
-                      </span>
+                  <SpritePreview characterId={slot.characterId} mode="idle" size={40} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, fontSize: "0.78rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {slot.name}
                     </div>
-                    <div
-                      style={{
-                        fontSize: "0.78rem",
-                        color: !slot.connected ? "var(--danger)" : slot.ready ? "var(--emerald)" : "var(--muted)",
-                        fontWeight: 700,
-                      }}
-                    >
-                      {!slot.connected ? "Bağlantı koptu..." : slot.isHost ? "Lobi Sahibi" : slot.ready ? "Hazır ✓" : "Bekliyor"}
+                    <div style={{ fontSize: "0.66rem", color: meta.accent }}>
+                      {meta.name} {slot.isHost ? "★" : ""}
                     </div>
                   </div>
+                  <span className={`badge ${slot.ready ? "waiting" : "playing"}`} style={{ fontSize: "0.6rem" }}>
+                    {slot.isHost ? "KURUCU" : slot.ready ? "HAZIR" : "..."}
+                  </span>
                 </div>
               );
             })}
           </div>
-        </div>
 
-        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <h3 style={{ margin: 0, fontSize: "1rem" }}>Karakterini Seç</h3>
-          <div className="char-grid">
-            {CHARACTERS.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`char-card ${me?.characterId === c.id ? "selected" : ""}`}
-                onClick={() => {
-                  sound.uiClick();
-                  onSelectCharacter(c.id);
-                }}
-              >
-                <SpritePreview characterId={c.id} mode={me?.characterId === c.id ? "walk" : "idle"} size={52} />
-                <span className="char-name" style={{ color: c.accent }}>
-                  {c.name}
-                </span>
-              </button>
-            ))}
+          {/* Hero Carousel + Stats */}
+          <div className="room-hero-panel">
+            <button type="button" className="carousel-arrow sm" onClick={() => cycleMyHero(-1)}>
+              ◀
+            </button>
+            <div className="room-hero-info">
+              <SpritePreview characterId={myHero.id} mode="walk" size={64} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="pixel-title" style={{ fontSize: "0.82rem", color: myHero.accent }}>
+                  {myHero.name.toUpperCase()}
+                </div>
+                <div style={{ fontSize: "0.7rem", color: "var(--gold)", marginTop: 2 }}>{myHero.stats.traitName}</div>
+                <div style={{ fontSize: "0.68rem", color: "var(--muted)", marginTop: 4 }}>
+                  CAN {myHero.stats.hp} • HIZ {1 + myHero.stats.speedTier} • BOMBA {myHero.stats.maxBombs} • MENZİL {myHero.stats.fireRange}
+                </div>
+              </div>
+            </div>
+            <button type="button" className="carousel-arrow sm" onClick={() => cycleMyHero(1)}>
+              ▶
+            </button>
           </div>
-        </div>
 
-        <div className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <h3 style={{ margin: 0, fontSize: "1rem" }}>Harita & Maç Ayarları {isHost ? "" : "(Lobi Sahibi Seçer)"}</h3>
-          <div className="map-grid">
-            {(["classic", "castle", "volcanic"] as MapId[]).map((id) => {
-              const m = MAP_CONFIGS[id];
-              const selected = room?.mapId === id;
-              return (
+          {/* Map & Bot Controls */}
+          <div className="room-settings-bar">
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <img
+                src={`/assets/ui/map_${currentMapId}.png`}
+                alt={currentMap.name}
+                className="pixelated"
+                style={{ width: 64, height: 36, objectFit: "cover", border: "2px solid var(--border-bright)" }}
+              />
+              <div>
+                <div style={{ fontWeight: 800, fontSize: "0.8rem", color: "var(--gold)" }}>{currentMap.name}</div>
+                <div style={{ fontSize: "0.68rem", color: "var(--muted)" }}>{currentMap.subtitle}</div>
+              </div>
+              {isHost && (
                 <button
-                  key={id}
                   type="button"
-                  disabled={!isHost}
-                  className={`map-card ${selected ? "selected" : ""}`}
+                  className="pill"
                   onClick={() => {
                     sound.uiClick();
-                    onSetMap(id);
+                    onSetMap(MAPS[(currentMapIdx + 1) % MAPS.length]!);
                   }}
                 >
-                  <div className="map-thumbs">
-                    <img src={`/assets/tiles/${id}/floor_a.png`} alt="" />
-                    <img src={`/assets/tiles/${id}/wall.png`} alt="" />
-                    <img src={`/assets/tiles/${id}/destructible.png`} alt="" />
-                    <img src={`/assets/tiles/${id}/sudden_death.png`} alt="" />
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 800 }}>{m.name}</div>
-                    <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>{m.subtitle}</div>
-                  </div>
+                  DEĞİŞTİR
                 </button>
-              );
-            })}
-          </div>
-
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center", justifyContent: "space-between" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                disabled={!isHost}
-                className={`pill ${room?.fillBots ? "active" : ""}`}
-                onClick={() => {
-                  if (!room) return;
-                  sound.uiClick();
-                  onSetFillBots(!room.fillBots, room.botDifficulty);
-                }}
-              >
-                🤖 Boş Yerleri Bot ile Doldur: {room?.fillBots ? "Açık" : "Kapalı"}
-              </button>
-
-              {room?.fillBots && isHost && (
-                <div className="pill-row">
-                  {(
-                    [
-                      { id: "easy", label: "Kolay" },
-                      { id: "medium", label: "Orta" },
-                      { id: "hard", label: "Zor" },
-                    ] as const
-                  ).map((d) => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      className={`pill ${room.botDifficulty === d.id ? "active" : ""}`}
-                      onClick={() => {
-                        sound.uiClick();
-                        onSetFillBots(true, d.id);
-                      }}
-                    >
-                      {d.label}
-                    </button>
-                  ))}
-                </div>
               )}
             </div>
 
-            {isHost ? (
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                {!canStart && (
-                  <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
-                    {totalParticipants < 2 ? "En az 2 oyuncu gerekli" : "Oyuncuların hazır olması bekleniyor"}
-                  </span>
-                )}
-                <button className="btn btn-primary" disabled={!canStart} onClick={onStartMatch}>
-                  BAŞLA!
+            {isHost && room && (
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className={`pill ${room.fillBots ? "active" : ""}`}
+                  onClick={() => {
+                    sound.uiClick();
+                    onSetFillBots(!room.fillBots, room.botDifficulty);
+                  }}
+                >
+                  BOT: {room.fillBots ? "AÇIK" : "KAPALI"}
                 </button>
+                {room.fillBots && (
+                  <button
+                    type="button"
+                    className="pill active"
+                    onClick={() => {
+                      sound.uiClick();
+                      const nextDiff: BotDifficulty =
+                        room.botDifficulty === "easy" ? "medium" : room.botDifficulty === "medium" ? "hard" : "easy";
+                      onSetFillBots(true, nextDiff);
+                    }}
+                  >
+                    {room.botDifficulty === "easy" ? "KOLAY" : room.botDifficulty === "medium" ? "ORTA" : "ZOR"}
+                  </button>
+                )}
               </div>
+            )}
+          </div>
+
+          {/* Primary Action */}
+          <div className="wizard-footer">
+            {isHost ? (
+              <button
+                className="btn btn-primary btn-xl"
+                disabled={!canStart}
+                onClick={() => {
+                  sound.uiClick();
+                  onStartMatch();
+                }}
+              >
+                {canStart ? "OYUNU BAŞLAT!" : "HAZIR BEKLENİYOR"}
+              </button>
             ) : (
               <button
-                className={`btn ${me?.ready ? "btn-cyan" : "btn-primary"}`}
+                className={`btn btn-xl ${me?.ready ? "btn-ghost" : "btn-emerald"}`}
                 onClick={() => {
                   sound.uiClick();
                   onSetReady(!me?.ready);
                 }}
               >
-                {me?.ready ? "HAZIR ✓" : "HAZIR OL"}
+                {me?.ready ? "HAZIR İPTAL" : "HAZIRIM!"}
               </button>
             )}
           </div>
-        </div>
+        </main>
       </div>
     </div>
   );

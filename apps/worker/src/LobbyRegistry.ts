@@ -14,8 +14,8 @@ type RoomRow = {
 };
 
 const CLEANUP_INTERVAL_MS = 60_000;
-const STALE_WAITING_MS = 10 * 60_000;
-const STALE_PLAYING_MS = 25 * 60_000;
+const STALE_WAITING_MS = 3 * 60_000;
+const STALE_PLAYING_MS = 6 * 60_000;
 
 export class LobbyRegistry extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -37,9 +37,16 @@ export class LobbyRegistry extends DurableObject<Env> {
   }
 
   private queryRooms(): LobbyRoomSummary[] {
+    const now = Date.now();
     const rows = this.ctx.storage.sql
       .exec<RoomRow>(
-        "SELECT room_id, host_name, map_id, player_count, max_players, status, created_at, updated_at FROM rooms WHERE player_count > 0 ORDER BY created_at DESC"
+        `SELECT room_id, host_name, map_id, player_count, max_players, status, created_at, updated_at
+         FROM rooms
+         WHERE player_count > 0
+           AND ((status = 'waiting' AND updated_at > ?) OR (status = 'playing' AND updated_at > ?))
+         ORDER BY created_at DESC`,
+        now - STALE_WAITING_MS,
+        now - STALE_PLAYING_MS
       )
       .toArray();
     return rows.map((r) => ({

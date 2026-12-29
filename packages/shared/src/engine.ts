@@ -29,6 +29,7 @@ import {
   SUDDEN_DEATH_STEP_MS,
   SUDDEN_DEATH_TELEGRAPH_MS,
   TICK_RATE,
+  getCharacterMeta,
 } from "./constants.js";
 import { buildSpiralOrder, generateMap, getSpawnCorners, inBounds, mulberry32, tileIndex } from "./maps.js";
 import {
@@ -58,6 +59,7 @@ export interface CreateMatchOptions {
   seed?: number;
   participants: MatchParticipantInit[];
   skipCountdown?: boolean;
+  endOnHumanDeath?: boolean;
 }
 
 export function createMatchState(opts: CreateMatchOptions): GameState {
@@ -68,6 +70,8 @@ export function createMatchState(opts: CreateMatchOptions): GameState {
 
   const players: PlayerState[] = opts.participants.slice(0, 4).map((p, idx) => {
     const corner = corners[idx] ?? corners[0]!;
+    const meta = getCharacterMeta(p.characterId);
+    const stats = meta.stats;
     return {
       id: p.id,
       name: p.name,
@@ -82,14 +86,14 @@ export function createMatchState(opts: CreateMatchOptions): GameState {
       dir: idx >= 2 ? "N" : "S",
       moving: false,
       alive: true,
-      hp: INITIAL_PLAYER_HP,
-      maxHp: INITIAL_PLAYER_HP,
-      maxBombs: INITIAL_MAX_BOMBS,
+      hp: stats.hp,
+      maxHp: stats.hp,
+      maxBombs: stats.maxBombs,
       activeBombs: 0,
-      fireRange: INITIAL_FIRE_RANGE,
-      speedTier: 0,
-      hasKick: false,
-      hasShield: false,
+      fireRange: stats.fireRange,
+      speedTier: stats.speedTier,
+      hasKick: stats.hasKick,
+      hasShield: stats.hasShield,
       invulnMs: 0,
       kills: 0,
       blocksDestroyed: 0,
@@ -119,6 +123,7 @@ export function createMatchState(opts: CreateMatchOptions): GameState {
     flames: [],
     powerups: [],
     events: [],
+    endOnHumanDeath: opts.endOnHumanDeath ?? false,
     winnerId: null,
     scoreboard: [],
   };
@@ -594,7 +599,14 @@ export function stepGameState(
     }
     if (state.finishHoldMs <= 0) {
       const alivePlayers = state.players.filter((p) => p.alive);
-      state.winnerId = alivePlayers.length === 1 ? alivePlayers[0]!.id : null;
+      if (alivePlayers.length === 1) {
+        state.winnerId = alivePlayers[0]!.id;
+      } else if (state.endOnHumanDeath && alivePlayers.length > 0) {
+        const preliminary = computeScoreboard(state);
+        state.winnerId = preliminary[0]?.playerId ?? alivePlayers[0]!.id;
+      } else {
+        state.winnerId = null;
+      }
       state.scoreboard = computeScoreboard(state);
       state.phase = "finished";
     }
@@ -735,8 +747,15 @@ export function stepGameState(
   updateSuddenDeath(state, dtMs);
 
   // 7. Match end check
-  const aliveCount = state.players.filter((p) => p.alive).length;
-  if (aliveCount <= 1 || state.remainingMs <= 0) {
+  const alivePlayers = state.players.filter((p) => p.alive);
+  const aliveCount = alivePlayers.length;
+  const humansPresent = state.players.some((p) => !p.isBot);
+  const aliveHumans = alivePlayers.filter((p) => !p.isBot).length;
+
+  if (state.endOnHumanDeath && humansPresent && aliveHumans === 0) {
+    state.phase = "finishing";
+    state.finishHoldMs = MATCH_FINISH_HOLD_MS;
+  } else if (aliveCount <= 1 || state.remainingMs <= 0) {
     if (state.remainingMs <= 0 && aliveCount > 1) {
       // Time expired with multiple survivors -> draw or highest score
       state.winnerId = null;

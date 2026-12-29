@@ -11,6 +11,18 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
   });
 }
 
+// Prevent accidental pinch-zoom or double-tap zoom anywhere on mobile/trackpad
+for (const evt of ["gesturestart", "gesturechange", "gestureend"] as const) {
+  document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+}
+document.addEventListener(
+  "wheel",
+  (e) => {
+    if (e.ctrlKey) e.preventDefault();
+  },
+  { passive: false }
+);
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

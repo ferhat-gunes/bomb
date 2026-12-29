@@ -262,6 +262,14 @@ export function App() {
   };
 
   const leaveOnlineRoom = () => {
+    const ws = roomWsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify({ type: "leave" } satisfies ClientToRoomMsg));
+      } catch {
+        // ignore
+      }
+    }
     if (activeRoomId) {
       try {
         sessionStorage.removeItem(`bomb_token_${activeRoomId}`);
@@ -381,6 +389,9 @@ export function App() {
         stageRef={stageRef}
         onToggleMute={() => setMuted(sound.toggleMute())}
         onBombButton={() => (isOnline ? onlineRunnerRef.current?.triggerBomb() : localRunnerRef.current?.triggerBomb())}
+        onDpadChange={(dx, dy) =>
+          isOnline ? onlineRunnerRef.current?.setDpadDirection(dx, dy) : localRunnerRef.current?.setDpadDirection(dx, dy)
+        }
         onCycleSpectate={() => (isOnline ? onlineRunnerRef.current?.cycleSpectate() : localRunnerRef.current?.cycleSpectate())}
         onExit={() => (isOnline ? leaveOnlineRoom() : setScreen("home"))}
       />

@@ -69,7 +69,7 @@ export class LocalMatchRunner {
       this.botMemories[botId] = createBotMemory();
     }
 
-    this.state = createMatchState({ mapId: cfg.mapId, participants });
+    this.state = createMatchState({ mapId: cfg.mapId, participants, endOnHumanDeath: true });
     this.inputCtrl = new InputController({
       onSpectateNext: () => this.cycleSpectate(),
       onJoystickChange: callbacks.onJoystickChange,
@@ -126,6 +126,10 @@ export class LocalMatchRunner {
 
   triggerBomb(): void {
     this.inputCtrl.triggerTouchBomb();
+  }
+
+  setDpadDirection(dx: number, dy: number): void {
+    this.inputCtrl.setDpadDirection(dx, dy);
   }
 
   cycleSpectate(): void {

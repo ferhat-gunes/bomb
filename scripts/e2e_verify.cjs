@@ -10,9 +10,14 @@ async function assertNoOverflow(page, label) {
   const res = await page.evaluate(() => ({
     scrollW: document.documentElement.scrollWidth,
     clientW: document.documentElement.clientWidth,
+    scrollH: document.documentElement.scrollHeight,
+    clientH: document.documentElement.clientHeight,
   }));
   if (res.scrollW > res.clientW + 1) {
     throw new Error(`[${label}] Horizontal overflow: scrollWidth=${res.scrollW} > clientWidth=${res.clientW}`);
+  }
+  if (res.scrollH > res.clientH + 1) {
+    throw new Error(`[${label}] Vertical overflow: scrollHeight=${res.scrollH} > clientHeight=${res.clientH}`);
   }
 }
 
@@ -48,7 +53,20 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await assertNoOverflow(pDesk, "desktop-username");
     await pDesk.getByPlaceholder("İsim yaz...").fill("HostAlpha");
     await pDesk.getByRole("button", { name: "GİR" }).click();
-    await pDesk.getByText("BOTA KARŞI").waitFor();
+    await pDesk.getByRole("button", { name: "BOTA KARŞI" }).waitFor();
+    await pDesk.getByRole("button", { name: "ONLINE" }).waitFor();
+
+    const homeCheck = await pDesk.evaluate(() => {
+      const logo = document.querySelector("img.hero-logo");
+      const parade = document.querySelector(".parade-strip");
+      return {
+        logoLoaded: Boolean(logo && logo.complete && logo.naturalWidth > 0),
+        hasParade: Boolean(parade),
+      };
+    });
+    if (!homeCheck.logoLoaded || homeCheck.hasParade) {
+      throw new Error(`Home logo/parade check failed: ${JSON.stringify(homeCheck)}`);
+    }
 
     await pDesk.reload();
     await pDesk.getByText("HostAlpha").waitFor({ timeout: 20000 });
@@ -60,20 +78,33 @@ async function assertFullscreenCanvasDrawn(page, label) {
       throw new Error(`Invalid PWA manifest: ${JSON.stringify(manifest)}`);
     }
 
-    await pDesk.getByRole("button", { name: /OYNA/i }).click();
-    await pDesk.getByRole("button", { name: "BAŞLA!" }).waitFor();
-    await assertNoOverflow(pDesk, "desktop-bot-setup");
+    // Step 1: Hero Carousel
+    await pDesk.getByRole("button", { name: "BOTA KARŞI" }).click();
+    await pDesk.getByText("1/2 KAHRAMAN SEÇ").waitFor();
+    await assertNoOverflow(pDesk, "desktop-hero");
+    await pDesk.getByRole("button", { name: "Sonraki Kahraman" }).click();
+    await pDesk.getByRole("button", { name: "Sonraki Kahraman" }).click();
+    await pDesk.getByText("TERRA").waitFor();
+    await pDesk.getByText(/Doğa Direnci/i).waitFor();
+    await pDesk.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_desktop_hero.png") });
+
+    // Step 2: Map Carousel
+    await pDesk.getByRole("button", { name: /DEVAM/i }).click();
+    await pDesk.getByText("2/2 ARENA & BOTLAR").waitFor();
+    await assertNoOverflow(pDesk, "desktop-map");
+    await pDesk.getByRole("button", { name: "Sonraki Harita" }).click();
+    await pDesk.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_desktop_map.png") });
+
     await pDesk.getByRole("button", { name: "BAŞLA!" }).click();
     await pDesk.locator("canvas.stage-canvas").waitFor();
     await assertFullscreenCanvasDrawn(pDesk, "desktop-bot-game");
-    // Wait for 3s countdown, then double-click canvas to drop bomb + move
     await pDesk.waitForTimeout(3200);
     await pDesk.locator("canvas.stage-canvas").dblclick({ position: { x: 400, y: 400 } });
     await pDesk.keyboard.press("ArrowRight");
     await pDesk.waitForTimeout(450);
     await pDesk.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_desktop_game.png") });
     await ctxDesk.close();
-    console.log("PASS: Check 1 (Desktop 1440x900 + Fullscreen Close-Up + Double-Click Bomb + PWA)");
+    console.log("PASS: Check 1 (Desktop 1440x900 + Zero Scroll + 2-Step Carousel + Fullscreen Game + PWA)");
 
     // 2. MOBILE (390x844)
     const ctxMob = await browser.newContext({
@@ -88,14 +119,23 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pMob.getByPlaceholder("İsim yaz...").waitFor({ timeout: 20000 });
     await pMob.getByPlaceholder("İsim yaz...").fill("MobilTest");
     await pMob.getByRole("button", { name: "GİR" }).click();
-    await pMob.getByText("BOTA KARŞI").waitFor();
+    await pMob.getByRole("button", { name: "BOTA KARŞI" }).waitFor();
     await assertNoOverflow(pMob, "mobile-home");
     await pMob.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_mobile_home.png") });
 
-    await pMob.getByRole("button", { name: /OYNA/i }).click();
-    await pMob.getByText("Volkanik Laboratuvar").click();
+    await pMob.getByRole("button", { name: "BOTA KARŞI" }).click();
+    await pMob.getByText("1/2 KAHRAMAN SEÇ").waitFor();
+    await assertNoOverflow(pMob, "mobile-hero");
+    await pMob.getByRole("button", { name: "Sonraki Kahraman" }).click();
+    await pMob.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_mobile_hero.png") });
+
+    await pMob.getByRole("button", { name: /DEVAM/i }).click();
+    await pMob.getByText("2/2 ARENA & BOTLAR").waitFor();
+    await assertNoOverflow(pMob, "mobile-map");
     await pMob.getByRole("button", { name: "BAŞLA!" }).click();
+
     await pMob.locator("canvas.stage-canvas").waitFor();
+    await pMob.locator('[data-dpad="true"]').waitFor({ state: "visible" });
     await pMob.locator('[data-bomb-btn="true"]').waitFor({ state: "visible" });
     await assertNoOverflow(pMob, "mobile-game");
     await assertFullscreenCanvasDrawn(pMob, "mobile-bot-game");
@@ -103,9 +143,9 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pMob.waitForTimeout(300);
     await pMob.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_mobile_game.png") });
     await ctxMob.close();
-    console.log("PASS: Check 2 (Mobile 390x844 + Pixel Bomb Button + Close-Up Camera)");
+    console.log("PASS: Check 2 (Mobile 390x844 + Zero Scroll + D-Pad + Bomb Button)");
 
-    // 3. 2-PLAYER ONLINE LOBBY
+    // 3. 2-PLAYER ONLINE LOBBY + ZERO GHOST LOBBY CLEANUP
     const ctxHost = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const ctxGuest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const pHost = await ctxHost.newPage();
@@ -118,28 +158,30 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pHost.getByPlaceholder("İsim yaz...").waitFor({ timeout: 20000 });
     await pHost.getByPlaceholder("İsim yaz...").fill("HostAlpha");
     await pHost.getByRole("button", { name: "GİR" }).click();
-    await pHost.getByRole("button", { name: /LOBİLER/i }).click();
-    await pHost.getByRole("button", { name: /\+ LOBİ KUR/i }).click();
+    await pHost.getByRole("button", { name: "ONLINE" }).click();
+    await assertNoOverflow(pHost, "online-list");
+    await pHost.getByRole("button", { name: /\+ LOBİ KUR|\+ YENİ LOBİ KUR/i }).first().click();
     await pHost.getByText("1/4 OYUNCU").waitFor({ timeout: 10000 });
+    await assertNoOverflow(pHost, "online-room");
 
     await pGuest.getByPlaceholder("İsim yaz...").waitFor({ timeout: 20000 });
     await pGuest.getByPlaceholder("İsim yaz...").fill("GuestBeta");
     await pGuest.getByRole("button", { name: "GİR" }).click();
-    await pGuest.getByRole("button", { name: /LOBİLER/i }).click();
+    await pGuest.getByRole("button", { name: "ONLINE" }).click();
     await pGuest.getByText("HostAlpha").first().waitFor({ timeout: 10000 });
-    await pGuest.getByRole("button", { name: "Katıl" }).first().click();
+    await pGuest.getByRole("button", { name: "KATIL" }).first().click();
 
     await Promise.all([
       pHost.getByText("2/4 OYUNCU").waitFor({ timeout: 10000 }),
       pGuest.getByText("2/4 OYUNCU").waitFor({ timeout: 10000 }),
     ]);
 
-    await pGuest.getByRole("button", { name: /Frost/i }).click();
-    await pGuest.getByRole("button", { name: /HAZIR OL/i }).click();
-    await pHost.getByText("Hazır ✓").waitFor({ timeout: 10000 });
+    await pGuest.getByRole("button", { name: "▶" }).click();
+    await pGuest.getByRole("button", { name: "HAZIRIM!" }).click();
+    await pHost.getByText("HAZIR", { exact: true }).waitFor({ timeout: 10000 });
 
-    await pHost.getByRole("button", { name: /Orta Çağ Kalesi/i }).click();
-    await pHost.getByRole("button", { name: "BAŞLA!" }).click();
+    await pHost.getByRole("button", { name: "DEĞİŞTİR" }).click();
+    await pHost.getByRole("button", { name: "OYUNU BAŞLAT!" }).click();
 
     await Promise.all([
       pHost.locator("canvas.stage-canvas").waitFor({ timeout: 10000 }),
@@ -151,9 +193,20 @@ async function assertFullscreenCanvasDrawn(page, label) {
     ]);
     await pHost.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_online_host.png") });
 
+    // Clean exit -> verify zero ghost lobbies remain
+    await Promise.all([
+      pHost.locator('button[title="Çıkış"]').click(),
+      pGuest.locator('button[title="Çıkış"]').click(),
+    ]);
+    await pHost.waitForTimeout(800);
+    const roomsAfter = await pHost.evaluate(async () => (await fetch("/api/rooms")).json());
+    if (!Array.isArray(roomsAfter.rooms) || roomsAfter.rooms.length !== 0) {
+      throw new Error(`Ghost lobby remained after exit: ${JSON.stringify(roomsAfter)}`);
+    }
+
     await ctxHost.close();
     await ctxGuest.close();
-    console.log("PASS: Check 3 (2-Browser Online Lobby Create -> Join -> Ready -> Sync Start)");
+    console.log("PASS: Check 3 (2-Browser Online Lobby + Clean Exit + Zero Ghost Lobbies)");
 
     if (errors.length > 0) {
       throw new Error(`Console/page errors detected:\n${errors.join("\n")}`);

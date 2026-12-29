@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { GameState } from "@bomb/shared";
 import { JoystickVisual } from "../game/controls.js";
 
@@ -13,6 +13,7 @@ interface GameScreenProps {
   stageRef: React.RefObject<HTMLDivElement | null>;
   onToggleMute: () => void;
   onBombButton: () => void;
+  onDpadChange: (dx: number, dy: number) => void;
   onCycleSpectate: () => void;
   onExit: () => void;
 }
@@ -35,12 +36,44 @@ export function GameScreen({
   stageRef,
   onToggleMute,
   onBombButton,
+  onDpadChange,
   onCycleSpectate,
   onExit,
 }: GameScreenProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [activeDir, setActiveDir] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const dpadRef = useRef<HTMLDivElement | null>(null);
   const local = hudState?.players.find((p) => p.id === localPlayerId);
   const countdownSec = hudState?.phase === "countdown" ? Math.ceil(hudState.countdownMs / 1000) : null;
+
+  const updateDpadFromPoint = (clientX: number, clientY: number) => {
+    const el = dpadRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    if (Math.hypot(dx, dy) < 10) {
+      setActiveDir({ dx: 0, dy: 0 });
+      onDpadChange(0, 0);
+      return;
+    }
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      const s = Math.sign(dx);
+      setActiveDir({ dx: s, dy: 0 });
+      onDpadChange(s, 0);
+    } else {
+      const s = Math.sign(dy);
+      setActiveDir({ dx: 0, dy: s });
+      onDpadChange(0, s);
+    }
+  };
+
+  const clearDpad = () => {
+    setActiveDir({ dx: 0, dy: 0 });
+    onDpadChange(0, 0);
+  };
 
   const toggleFullscreen = async () => {
     try {
@@ -103,11 +136,80 @@ export function GameScreen({
         ))}
       </div>
 
-      {/* Top-Center: Compact Pixel Timer */}
+      {/* Top-Center: Compact Pixel Timer + Powerup Strip */}
       <div className="hud-corner-tc">
         <div className={`hud-timer ${hudState?.suddenDeathActive ? "sudden" : ""}`}>
           {formatTime(hudState?.remainingMs ?? 180_000)}
         </div>
+        {local && (
+          <div className="hud-pu-strip">
+            <div className="pu-icon-box" title="Bomba Sayısı">
+              <span
+                className="pixelated"
+                style={{
+                  width: 22,
+                  height: 22,
+                  backgroundImage: "url(/assets/props/powerups.png)",
+                  backgroundSize: "500% 100%",
+                  backgroundPosition: "0% 0%",
+                }}
+              />
+              <span className="pu-count">{local.maxBombs}</span>
+            </div>
+            <div className="pu-icon-box" title="Alev Menzili">
+              <span
+                className="pixelated"
+                style={{
+                  width: 22,
+                  height: 22,
+                  backgroundImage: "url(/assets/props/powerups.png)",
+                  backgroundSize: "500% 100%",
+                  backgroundPosition: "25% 0%",
+                }}
+              />
+              <span className="pu-count">{local.fireRange}</span>
+            </div>
+            <div className={`pu-icon-box ${local.speedTier > 0 ? "" : "inactive"}`} title="Hız">
+              <span
+                className="pixelated"
+                style={{
+                  width: 22,
+                  height: 22,
+                  backgroundImage: "url(/assets/props/powerups.png)",
+                  backgroundSize: "500% 100%",
+                  backgroundPosition: "50% 0%",
+                }}
+              />
+              <span className="pu-count">+{local.speedTier}</span>
+            </div>
+            <div className={`pu-icon-box ${local.hasKick ? "" : "inactive"}`} title="Tekme">
+              <span
+                className="pixelated"
+                style={{
+                  width: 22,
+                  height: 22,
+                  backgroundImage: "url(/assets/props/powerups.png)",
+                  backgroundSize: "500% 100%",
+                  backgroundPosition: "75% 0%",
+                }}
+              />
+              {local.hasKick && <span className="pu-count">✓</span>}
+            </div>
+            <div className={`pu-icon-box ${local.hasShield ? "shield-on" : "inactive"}`} title="Kalkan">
+              <span
+                className="pixelated"
+                style={{
+                  width: 22,
+                  height: 22,
+                  backgroundImage: "url(/assets/props/powerups.png)",
+                  backgroundSize: "500% 100%",
+                  backgroundPosition: "100% 0%",
+                }}
+              />
+              {local.hasShield && <span className="pu-count">✓</span>}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Top-Right: Square Pixel Icon Controls */}
@@ -136,82 +238,52 @@ export function GameScreen({
         </button>
       </div>
 
-      {/* Bottom-Left: Real Pixel Powerup Icons */}
-      {local && (
-        <div className="hud-corner-bl">
-          <div className="pu-icon-box" title="Bomba Sayısı">
-            <span
-              className="pixelated"
-              style={{
-                width: 26,
-                height: 26,
-                backgroundImage: "url(/assets/props/powerups.png)",
-                backgroundSize: "500% 100%",
-                backgroundPosition: "0% 0%",
-              }}
-            />
-            <span className="pu-count">{local.maxBombs}</span>
-          </div>
-          <div className="pu-icon-box" title="Alev Menzili">
-            <span
-              className="pixelated"
-              style={{
-                width: 26,
-                height: 26,
-                backgroundImage: "url(/assets/props/powerups.png)",
-                backgroundSize: "500% 100%",
-                backgroundPosition: "25% 0%",
-              }}
-            />
-            <span className="pu-count">{local.fireRange}</span>
-          </div>
-          <div className={`pu-icon-box ${local.speedTier > 0 ? "" : "inactive"}`} title="Hız">
-            <span
-              className="pixelated"
-              style={{
-                width: 26,
-                height: 26,
-                backgroundImage: "url(/assets/props/powerups.png)",
-                backgroundSize: "500% 100%",
-                backgroundPosition: "50% 0%",
-              }}
-            />
-            <span className="pu-count">+{local.speedTier}</span>
-          </div>
-          <div className={`pu-icon-box ${local.hasKick ? "" : "inactive"}`} title="Tekme">
-            <span
-              className="pixelated"
-              style={{
-                width: 26,
-                height: 26,
-                backgroundImage: "url(/assets/props/powerups.png)",
-                backgroundSize: "500% 100%",
-                backgroundPosition: "75% 0%",
-              }}
-            />
-            {local.hasKick && <span className="pu-count">✓</span>}
-          </div>
-          <div className={`pu-icon-box ${local.hasShield ? "shield-on" : "inactive"}`} title="Kalkan">
-            <span
-              className="pixelated"
-              style={{
-                width: 26,
-                height: 26,
-                backgroundImage: "url(/assets/props/powerups.png)",
-                backgroundSize: "500% 100%",
-                backgroundPosition: "100% 0%",
-              }}
-            />
-            {local.hasShield && <span className="pu-count">✓</span>}
-          </div>
-        </div>
-      )}
-
       {spectatingName && (
         <button className="spectate-banner" onClick={onCycleSpectate}>
           İZLENİYOR: {spectatingName} [TAB]
         </button>
       )}
+
+      {/* Bottom-Left: Translucent Draggable Pixel D-Pad */}
+      <div
+        ref={dpadRef}
+        data-dpad="true"
+        className="dpad-wrap"
+        onTouchStart={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const t = e.changedTouches[0];
+          if (t) updateDpadFromPoint(t.clientX, t.clientY);
+        }}
+        onTouchMove={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const t = e.changedTouches[0];
+          if (t) updateDpadFromPoint(t.clientX, t.clientY);
+        }}
+        onTouchEnd={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          clearDpad();
+        }}
+        onTouchCancel={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          clearDpad();
+        }}
+        onMouseDown={(e) => {
+          e.stopPropagation();
+          updateDpadFromPoint(e.clientX, e.clientY);
+        }}
+        onMouseUp={clearDpad}
+        onMouseLeave={clearDpad}
+      >
+        <div className={`dpad-btn dpad-up ${activeDir.dy === -1 ? "active" : ""}`}>▲</div>
+        <div className={`dpad-btn dpad-left ${activeDir.dx === -1 ? "active" : ""}`}>◀</div>
+        <div className="dpad-center" />
+        <div className={`dpad-btn dpad-right ${activeDir.dx === 1 ? "active" : ""}`}>▶</div>
+        <div className={`dpad-btn dpad-down ${activeDir.dy === 1 ? "active" : ""}`}>▼</div>
+      </div>
 
       {joystick.active && (
         <>

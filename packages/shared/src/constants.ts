@@ -46,25 +46,110 @@ export const SCORE_WIN_BONUS = 250;
 
 export const PLAYER_RING_COLORS = ["#F59E0B", "#06B6D4", "#10B981", "#EC4899"] as const;
 
+export interface CharacterStats {
+  hp: number;
+  speedTier: number;
+  maxBombs: number;
+  fireRange: number;
+  hasKick: boolean;
+  hasShield: boolean;
+  traitName: string;
+}
+
 export interface CharacterMeta {
   id: string;
   name: string;
   title: string;
   accent: string;
   secondary: string;
+  stats: CharacterStats;
 }
 
 export const CHARACTERS: readonly CharacterMeta[] = [
-  { id: "blaze", name: "Blaze", title: "Ateş Savaşçısı", accent: "#E63946", secondary: "#F4A261" },
-  { id: "frost", name: "Frost", title: "Buz Ninjası", accent: "#38BDF8", secondary: "#E0F2FE" },
-  { id: "terra", name: "Terra", title: "Orman Kaşifi", accent: "#22C55E", secondary: "#A16207" },
-  { id: "volt", name: "Volt", title: "Elektrik Mühendisi", accent: "#FACC15", secondary: "#0EA5E9" },
-  { id: "shadow", name: "Shadow", title: "Gölge Suikastçısı", accent: "#A855F7", secondary: "#3B0764" },
-  { id: "steel", name: "Steel", title: "Ağır Zırhlı Robot", accent: "#94A3B8", secondary: "#22D3EE" },
-  { id: "coral", name: "Coral", title: "Siber Patenci", accent: "#FB7185", secondary: "#FB923C" },
-  { id: "ember", name: "Ember", title: "Retro Pilot", accent: "#F97316", secondary: "#FEF3C7" },
-  { id: "jade", name: "Jade", title: "Turkuaz Simyacı", accent: "#14B8A6", secondary: "#FDE047" },
-  { id: "nova", name: "Nova", title: "Uzay Gezgini", accent: "#F8FAFC", secondary: "#FBBF24" },
+  {
+    id: "blaze",
+    name: "Blaze",
+    title: "Ateş Savaşçısı",
+    accent: "#E63946",
+    secondary: "#F4A261",
+    stats: { hp: 3, speedTier: 0, maxBombs: 1, fireRange: 3, hasKick: false, hasShield: false, traitName: "Geniş Alev (+1 Menzil)" },
+  },
+  {
+    id: "frost",
+    name: "Frost",
+    title: "Buz Ninjası",
+    accent: "#38BDF8",
+    secondary: "#E0F2FE",
+    stats: { hp: 2, speedTier: 2, maxBombs: 1, fireRange: 2, hasKick: false, hasShield: false, traitName: "Buz Çevikliği (+2 Hız, 2 Can)" },
+  },
+  {
+    id: "terra",
+    name: "Terra",
+    title: "Orman Kaşifi",
+    accent: "#22C55E",
+    secondary: "#A16207",
+    stats: { hp: 4, speedTier: 0, maxBombs: 1, fireRange: 2, hasKick: false, hasShield: false, traitName: "Doğa Direnci (4 Can)" },
+  },
+  {
+    id: "volt",
+    name: "Volt",
+    title: "Elektrik Mühendisi",
+    accent: "#FACC15",
+    secondary: "#0EA5E9",
+    stats: { hp: 2, speedTier: 1, maxBombs: 2, fireRange: 2, hasKick: false, hasShield: false, traitName: "Çift Şarj (+1 Bomba, +1 Hız, 2 Can)" },
+  },
+  {
+    id: "shadow",
+    name: "Shadow",
+    title: "Gölge Suikastçısı",
+    accent: "#A855F7",
+    secondary: "#3B0764",
+    stats: { hp: 2, speedTier: 1, maxBombs: 1, fireRange: 3, hasKick: false, hasShield: false, traitName: "Gölge Darbesi (+1 Hız, +1 Menzil, 2 Can)" },
+  },
+  {
+    id: "steel",
+    name: "Steel",
+    title: "Ağır Zırhlı Robot",
+    accent: "#94A3B8",
+    secondary: "#22D3EE",
+    stats: { hp: 5, speedTier: 0, maxBombs: 1, fireRange: 1, hasKick: false, hasShield: false, traitName: "Titanyum Zırh (5 Can, 1 Menzil)" },
+  },
+  {
+    id: "coral",
+    name: "Coral",
+    title: "Siber Patenci",
+    accent: "#FB7185",
+    secondary: "#FB923C",
+    stats: { hp: 2, speedTier: 1, maxBombs: 1, fireRange: 2, hasKick: true, hasShield: false, traitName: "Siber Tekme (+1 Hız, Tekme, 2 Can)" },
+  },
+  {
+    id: "ember",
+    name: "Ember",
+    title: "Retro Pilot",
+    accent: "#F97316",
+    secondary: "#FEF3C7",
+    stats: { hp: 3, speedTier: 0, maxBombs: 2, fireRange: 2, hasKick: false, hasShield: false, traitName: "Çift Yük (+1 Bomba)" },
+  },
+  {
+    id: "jade",
+    name: "Jade",
+    title: "Turkuaz Simyacı",
+    accent: "#14B8A6",
+    secondary: "#FDE047",
+    stats: { hp: 3, speedTier: 0, maxBombs: 1, fireRange: 2, hasKick: false, hasShield: true, traitName: "Simya Bariyeri (Başlangıç Kalkanı)" },
+  },
+  {
+    id: "nova",
+    name: "Nova",
+    title: "Uzay Gezgini",
+    accent: "#F8FAFC",
+    secondary: "#FBBF24",
+    stats: { hp: 3, speedTier: 1, maxBombs: 1, fireRange: 2, hasKick: false, hasShield: false, traitName: "İyon İtici (+1 Hız)" },
+  },
 ];
+
+export function getCharacterMeta(characterId: string): CharacterMeta {
+  return CHARACTERS.find((c) => c.id === characterId) ?? CHARACTERS[0]!;
+}
 
 export const RECONNECT_GRACE_MS = 10_000;

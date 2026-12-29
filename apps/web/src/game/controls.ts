@@ -22,6 +22,8 @@ export class InputController {
   private touchY = 0;
   private touchMoveX = 0;
   private touchMoveY = 0;
+  private dpadMoveX = 0;
+  private dpadMoveY = 0;
   private lastTapTime = 0;
   private lastTapX = 0;
   private lastTapY = 0;
@@ -100,14 +102,14 @@ export class InputController {
 
     const onDblClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target?.closest("[data-bomb-btn]") || target?.closest("button")) return;
+      if (target?.closest("[data-bomb-btn]") || target?.closest("[data-dpad]") || target?.closest("button")) return;
       this.keyBombQueued = true;
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      // Ignore touches originating on buttons
+      // Ignore touches originating on buttons or D-Pad
       const target = e.target as HTMLElement | null;
-      if (target?.closest("[data-bomb-btn]") || target?.closest("button")) return;
+      if (target?.closest("[data-bomb-btn]") || target?.closest("[data-dpad]") || target?.closest("button")) return;
       const t = e.changedTouches[0];
       if (!t) return;
 
@@ -194,6 +196,11 @@ export class InputController {
     };
   }
 
+  setDpadDirection(dx: number, dy: number): void {
+    this.dpadMoveX = dx;
+    this.dpadMoveY = dy;
+  }
+
   triggerTouchBomb(): void {
     this.touchBombQueued = true;
     try {
@@ -208,8 +215,12 @@ export class InputController {
     const kx = this.keyStackX[this.keyStackX.length - 1] ?? 0;
     const ky = this.keyStackY[this.keyStackY.length - 1] ?? 0;
 
-    let moveX = kx !== 0 || ky !== 0 ? kx : this.touchMoveX;
-    let moveY = kx !== 0 || ky !== 0 ? ky : this.touchMoveY;
+    const hasTouchMove = this.touchMoveX !== 0 || this.touchMoveY !== 0;
+    const tx = hasTouchMove ? this.touchMoveX : this.dpadMoveX;
+    const ty = hasTouchMove ? this.touchMoveY : this.dpadMoveY;
+
+    let moveX = kx !== 0 || ky !== 0 ? kx : tx;
+    let moveY = kx !== 0 || ky !== 0 ? ky : ty;
     // Prefer single dominant axis if both keys held unless corner-sliding naturally
     if (kx !== 0 && ky !== 0) {
       moveX = kx;

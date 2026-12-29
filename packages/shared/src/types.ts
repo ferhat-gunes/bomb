@@ -145,6 +145,7 @@ export interface GameState {
   flames: FlameCell[];
   powerups: PowerupItem[];
   events: GameEvent[];
+  endOnHumanDeath?: boolean;
   winnerId: string | null; // null if draw
   scoreboard: ScoreEntry[];
 }
@@ -188,6 +189,7 @@ export interface RoomState {
 
 export type ClientToRoomMsg =
   | { type: "join"; name: string; characterId: string; token?: string }
+  | { type: "leave" }
   | { type: "select_character"; characterId: string }
   | { type: "set_ready"; ready: boolean }
   | { type: "set_map"; mapId: MapId }

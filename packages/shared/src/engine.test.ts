@@ -169,7 +169,7 @@ describe("BOMB Core Mechanics", () => {
 
     stepGameState(state, {}, FIXED_DT);
     expect(p1.maxBombs).toBe(2);
-    expect(p1.fireRange).toBe(3);
+    expect(p1.fireRange).toBe(4);
     expect(p1.speedTier).toBe(1);
     expect(p1.hasKick).toBe(true);
     expect(p1.hasShield).toBe(true);
@@ -286,5 +286,48 @@ describe("BOMB Core Mechanics", () => {
     const input = computeBotInput(state, "bot1", mem);
     expect(input.placeBomb).toBe(false);
     expect(Math.abs(input.moveX) + Math.abs(input.moveY)).toBeGreaterThan(0);
+  });
+
+  it("initializes balanced per-character stats and ends bot match immediately on human death", () => {
+    const state = createMatchState({
+      mapId: "classic",
+      seed: 7,
+      skipCountdown: true,
+      endOnHumanDeath: true,
+      participants: [
+        { id: "human", name: "Human", characterId: "steel", isBot: false },
+        { id: "bot1", name: "Bot1", characterId: "frost", isBot: true, botDifficulty: "easy" },
+        { id: "bot2", name: "Bot2", characterId: "blaze", isBot: true, botDifficulty: "easy" },
+      ],
+    });
+    const human = state.players[0]!;
+    const bot1 = state.players[1]!;
+    const bot2 = state.players[2]!;
+    expect(human.maxHp).toBe(5);
+    expect(human.fireRange).toBe(1);
+    expect(bot1.maxHp).toBe(2);
+    expect(bot1.speedTier).toBe(2);
+    expect(bot2.fireRange).toBe(3);
+
+    // Eliminate human while both bots remain alive
+    human.hp = 1;
+    state.flames.push({
+      tx: Math.floor(human.x),
+      ty: Math.floor(human.y),
+      part: "center",
+      ownerId: "bot1",
+      remainingMs: 300,
+      durationMs: 500,
+    });
+    stepGameState(state, {}, FIXED_DT);
+    expect(human.alive).toBe(false);
+    expect(state.phase).toBe("finishing");
+
+    // Advance through finishHoldMs -> finished with a bot winner
+    for (let i = 0; i < 80; i++) {
+      stepGameState(state, {}, FIXED_DT);
+    }
+    expect(state.phase).toBe("finished");
+    expect(state.winnerId).toBeTruthy();
   });
 });
