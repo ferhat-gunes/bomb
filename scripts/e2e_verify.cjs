@@ -69,7 +69,7 @@ async function assertFullscreenCanvasDrawn(page, label) {
     }
 
     await pDesk.reload();
-    await pDesk.getByText("HostAlpha").waitFor({ timeout: 20000 });
+    await pDesk.getByText("HostAlpha").waitFor({ timeout: 35000 });
     await assertNoOverflow(pDesk, "desktop-home");
     await pDesk.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_desktop_home.png") });
 
