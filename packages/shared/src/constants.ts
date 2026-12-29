@@ -22,6 +22,7 @@ export const MAX_SPEED_TIER = 5;
 export const KICK_SPEED_TILES_PER_SEC = 8.5;
 export const BOMB_TOSS_DISTANCE_TILES = 3;
 export const BOMB_TOSS_DURATION_MS = 340;
+export const BOMB_TOSS_MIN_AGE_MS = 180;
 
 export const INITIAL_MAX_BOMBS = 1;
 export const INITIAL_FIRE_RANGE = 2;

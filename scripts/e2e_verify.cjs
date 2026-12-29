@@ -86,13 +86,17 @@ async function assertFullscreenCanvasDrawn(page, label) {
       const c = document.querySelector(".hero-pedestal canvas");
       const showcase = document.querySelector(".hero-showcase");
       const dock = document.querySelector(".hero-stats-dock");
+      const pipBoxes = document.querySelectorAll(".hero-stats-dock .pip-box").length;
+      const starPips = document.querySelectorAll(".hero-stats-dock .star-pip").length;
       return {
         w: c ? c.getBoundingClientRect().width : 0,
         bg: showcase ? getComputedStyle(showcase).backgroundColor : "",
         hasDock: Boolean(dock),
+        pipBoxes,
+        starPips,
       };
     });
-    if (heroStats.w < 240 || !heroStats.hasDock) {
+    if (heroStats.w < 290 || !heroStats.hasDock || heroStats.pipBoxes < 12 || heroStats.starPips !== 0) {
       throw new Error(`Desktop hero check failed: ${JSON.stringify(heroStats)}`);
     }
     await pDesk.getByRole("button", { name: "Sonraki Kahraman" }).click();
@@ -153,8 +157,8 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pMob.getByText("1/2 KAHRAMAN SEÇ").waitFor();
     await assertNoOverflow(pMob, "mobile-hero");
     const mobHeroCanvasW = await pMob.locator(".hero-pedestal canvas").evaluate((c) => c.getBoundingClientRect().width);
-    if (mobHeroCanvasW < 200) {
-      throw new Error(`Expected larger mobile hero preview (>=200px), got ${mobHeroCanvasW}px`);
+    if (mobHeroCanvasW < 235) {
+      throw new Error(`Expected larger mobile hero preview (>=235px), got ${mobHeroCanvasW}px`);
     }
     await pMob.getByRole("button", { name: "Sonraki Kahraman" }).click();
     await pMob.waitForTimeout(150);

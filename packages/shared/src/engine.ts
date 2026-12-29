@@ -4,6 +4,7 @@ import {
   BOMB_FUSE_MS,
   BOMB_TOSS_DISTANCE_TILES,
   BOMB_TOSS_DURATION_MS,
+  BOMB_TOSS_MIN_AGE_MS,
   CORNER_SLIDE_THRESHOLD,
   COUNTDOWN_DURATION_MS,
   DAMAGE_IFRAMES_MS,
@@ -756,7 +757,7 @@ export function stepGameState(
         const tx = Math.floor(player.x);
         const ty = Math.floor(player.y);
         const existingBomb = bombAtTile(state, tx, ty);
-        if (existingBomb && player.hasKick) {
+        if (existingBomb && player.hasKick && BOMB_FUSE_MS - existingBomb.fuseMs >= BOMB_TOSS_MIN_AGE_MS) {
           tryTossBomb(state, player, existingBomb);
         } else if (
           !existingBomb &&

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { GameState } from "@bomb/shared";
+import { useRef, useState } from "react";
+import { BOMB_FUSE_MS, BOMB_TOSS_MIN_AGE_MS, GameState } from "@bomb/shared";
 import { JoystickVisual } from "../game/controls.js";
 
 interface GameScreenProps {
@@ -39,12 +39,19 @@ export function GameScreen({
   onExit,
 }: GameScreenProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const lastTouchBombRef = useRef(0);
   const local = hudState?.players.find((p) => p.id === localPlayerId);
   const countdownSec = hudState?.phase === "countdown" ? Math.ceil(hudState.countdownMs / 1000) : null;
   const canTossHere = Boolean(
     local?.alive &&
       local.hasKick &&
-      hudState?.bombs.some((b) => !b.tossDurationMs && b.tx === Math.floor(local.x) && b.ty === Math.floor(local.y))
+      hudState?.bombs.some(
+        (b) =>
+          !b.tossDurationMs &&
+          b.tx === Math.floor(local.x) &&
+          b.ty === Math.floor(local.y) &&
+          BOMB_FUSE_MS - b.fuseMs >= BOMB_TOSS_MIN_AGE_MS
+      )
   );
 
   const toggleFullscreen = async () => {
@@ -237,10 +244,12 @@ export function GameScreen({
         onTouchStart={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          lastTouchBombRef.current = performance.now();
           onBombButton();
         }}
         onClick={(e) => {
           e.stopPropagation();
+          if (performance.now() - lastTouchBombRef.current < 500) return;
           onBombButton();
         }}
       >

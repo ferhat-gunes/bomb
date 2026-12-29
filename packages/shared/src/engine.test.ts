@@ -375,9 +375,16 @@ describe("BOMB Core Mechanics", () => {
     // Clear (4,1) so landing tile 3 tiles east is open floor
     state.tiles[tileIndex(4, 1, state.width)] = TileType.Floor;
 
-    // Press placeBomb again while still standing on (1,1) -> tosses east
+    // Immediate press (< 180ms) must NOT toss the freshly placed bomb
     stepGameState(state, { p1: { seq: 2, moveX: 0, moveY: 0, placeBomb: true } }, FIXED_DT);
     const bomb = state.bombs[0]!;
+    expect(bomb.tossDurationMs).toBeUndefined();
+
+    // Advance 200ms (12 ticks), then press placeBomb again -> tosses east
+    for (let i = 0; i < 12; i++) {
+      stepGameState(state, {}, FIXED_DT);
+    }
+    stepGameState(state, { p1: { seq: 3, moveX: 0, moveY: 0, placeBomb: true } }, FIXED_DT);
     expect(bomb.tossDurationMs).toBeGreaterThan(0);
 
     // Advance past tossDurationMs (340ms ~= 22 ticks)
