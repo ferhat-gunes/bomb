@@ -1,0 +1,47 @@
+{
+  "id": "ember",
+  "name": "Ember",
+  "archetype": "studio_64",
+  "perspective": "topdown4",
+  "cell": [
+    64,
+    64
+  ],
+  "footY": 58,
+  "sheets": {
+    "walk": {
+      "file": "walk.png",
+      "meta": "walk.meta.json",
+      "rows": [
+        "S",
+        "E",
+        "N",
+        "W"
+      ],
+      "frames": 8,
+      "fps": 10
+    },
+    "idle": {
+      "file": "idle.png",
+      "meta": "idle.meta.json",
+      "rows": [
+        "S",
+        "E",
+        "N",
+        "W"
+      ],
+      "frames": 8,
+      "fps": 5
+    },
+    "emotes": {
+      "file": "emotes.png",
+      "meta": "emotes.json",
+      "rows": [
+        "victory",
+        "defeat"
+      ],
+      "frames": 4,
+      "fps": 6
+    }
+  }
+}

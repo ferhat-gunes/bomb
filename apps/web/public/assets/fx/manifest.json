@@ -1,0 +1,57 @@
+{
+  "version": "1.0.0",
+  "effects": {
+    "explosion_tiles": {
+      "image": "explosion_tiles.png",
+      "meta": "explosion_tiles.json",
+      "kind": "grid",
+      "frameW": 64,
+      "frameH": 64,
+      "cols": 8,
+      "rows": ["center", "arm_h", "arm_v", "tip_n", "tip_s", "tip_e", "tip_w"],
+      "fps": 16,
+      "loop": false
+    },
+    "fuse_spark": {
+      "image": "fuse_spark.png",
+      "meta": "fuse_spark.json",
+      "kind": "grid",
+      "frameW": 32,
+      "frameH": 32,
+      "cols": 8,
+      "rows": ["loop"],
+      "fps": 14,
+      "loop": true
+    },
+    "blast_impact": {
+      "image": "blast_impact.png",
+      "meta": "blast_impact.json",
+      "kind": "aseprite"
+    },
+    "block_shatter": {
+      "image": "block_shatter.png",
+      "meta": "block_shatter.json",
+      "kind": "aseprite"
+    },
+    "pickup_sparkle": {
+      "image": "pickup_sparkle.png",
+      "meta": "pickup_sparkle.json",
+      "kind": "aseprite"
+    },
+    "shield_loop": {
+      "image": "shield_loop.png",
+      "meta": "shield_loop.json",
+      "kind": "aseprite"
+    },
+    "shield_break": {
+      "image": "shield_break.png",
+      "meta": "shield_break.json",
+      "kind": "aseprite"
+    },
+    "elimination_poof": {
+      "image": "elimination_poof.png",
+      "meta": "elimination_poof.json",
+      "kind": "aseprite"
+    }
+  }
+}

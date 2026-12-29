@@ -1,0 +1,11 @@
+{
+  "theme": "classic",
+  "tileSize": 64,
+  "tiles": [
+    "floor_a",
+    "floor_b",
+    "wall",
+    "destructible",
+    "sudden_death"
+  ]
+}

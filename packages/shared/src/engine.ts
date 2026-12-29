@@ -1,0 +1,727 @@
+import {
+  BASE_PLAYER_SPEED_TILES,
+  BOMB_FUSE_MS,
+  CORNER_SLIDE_THRESHOLD,
+  COUNTDOWN_DURATION_MS,
+  EXPLOSION_DURATION_MS,
+  INITIAL_FIRE_RANGE,
+  INITIAL_MAX_BOMBS,
+  KICK_SPEED_TILES_PER_SEC,
+  MATCH_DURATION_MS,
+  MATCH_FINISH_HOLD_MS,
+  MAX_BOMBS,
+  MAX_RANGE,
+  MAX_SPEED_TIER,
+  PLAYER_HITBOX_RADIUS,
+  PLAYER_RING_COLORS,
+  POWERUP_DROP_CHANCE,
+  POWERUP_WEIGHTS,
+  SCORE_PER_BLOCK,
+  SCORE_PER_KILL,
+  SCORE_PER_SURVIVAL_SEC,
+  SCORE_WIN_BONUS,
+  SHIELD_IFRAMES_MS,
+  SPEED_STEP_TILES,
+  SUDDEN_DEATH_START_MS,
+  SUDDEN_DEATH_STEP_MS,
+  SUDDEN_DEATH_TELEGRAPH_MS,
+} from "./constants.js";
+import { buildSpiralOrder, generateMap, getSpawnCorners, inBounds, mulberry32, tileIndex } from "./maps.js";
+import {
+  BombState,
+  BotDifficulty,
+  Direction,
+  FlamePart,
+  GameState,
+  MapId,
+  PlayerInput,
+  PlayerState,
+  PowerupType,
+  ScoreEntry,
+  TileType,
+} from "./types.js";
+
+export interface MatchParticipantInit {
+  id: string;
+  name: string;
+  characterId: string;
+  isBot: boolean;
+  botDifficulty?: BotDifficulty;
+}
+
+export interface CreateMatchOptions {
+  mapId: MapId;
+  seed?: number;
+  participants: MatchParticipantInit[];
+  skipCountdown?: boolean;
+}
+
+export function createMatchState(opts: CreateMatchOptions): GameState {
+  const seed = opts.seed ?? Math.floor(Math.random() * 0x7fffffff);
+  const { width, height, tiles } = generateMap(opts.mapId, seed);
+  const corners = getSpawnCorners(width, height);
+  const spiralOrder = buildSpiralOrder(width, height);
+
+  const players: PlayerState[] = opts.participants.slice(0, 4).map((p, idx) => {
+    const corner = corners[idx] ?? corners[0]!;
+    return {
+      id: p.id,
+      name: p.name,
+      characterId: p.characterId,
+      slotIndex: idx,
+      ringColor: PLAYER_RING_COLORS[idx % PLAYER_RING_COLORS.length]!,
+      isBot: p.isBot,
+      botDifficulty: p.botDifficulty,
+      connected: true,
+      x: corner.tx + 0.5,
+      y: corner.ty + 0.5,
+      dir: idx >= 2 ? "N" : "S",
+      moving: false,
+      alive: true,
+      maxBombs: INITIAL_MAX_BOMBS,
+      activeBombs: 0,
+      fireRange: INITIAL_FIRE_RANGE,
+      speedTier: 0,
+      hasKick: false,
+      hasShield: false,
+      invulnMs: 0,
+      kills: 0,
+      blocksDestroyed: 0,
+      survivedMs: 0,
+      lastProcessedInputSeq: 0,
+    };
+  });
+
+  return {
+    seed,
+    mapId: opts.mapId,
+    width,
+    height,
+    tiles,
+    tick: 0,
+    phase: opts.skipCountdown ? "playing" : "countdown",
+    countdownMs: opts.skipCountdown ? 0 : COUNTDOWN_DURATION_MS,
+    remainingMs: MATCH_DURATION_MS,
+    finishHoldMs: MATCH_FINISH_HOLD_MS,
+    suddenDeathActive: false,
+    suddenDeathNextStepMs: 0,
+    suddenDeathIndex: 0,
+    spiralOrder,
+    fallingWarnings: [],
+    players,
+    bombs: [],
+    flames: [],
+    powerups: [],
+    events: [],
+    winnerId: null,
+    scoreboard: [],
+  };
+}
+
+function getTile(state: GameState, tx: number, ty: number): TileType {
+  if (!inBounds(tx, ty, state.width, state.height)) return TileType.Wall;
+  return state.tiles[tileIndex(tx, ty, state.width)] ?? TileType.Wall;
+}
+
+function setTile(state: GameState, tx: number, ty: number, tile: TileType): void {
+  if (!inBounds(tx, ty, state.width, state.height)) return;
+  state.tiles[tileIndex(tx, ty, state.width)] = tile;
+}
+
+function isSolidTile(t: TileType): boolean {
+  return t === TileType.Wall || t === TileType.Destructible || t === TileType.SuddenDeath;
+}
+
+function bombAtTile(state: GameState, tx: number, ty: number): BombState | undefined {
+  return state.bombs.find((b) => b.tx === tx && b.ty === ty);
+}
+
+function playerOverlapsTile(px: number, py: number, tx: number, ty: number, radius = PLAYER_HITBOX_RADIUS): boolean {
+  const minX = tx;
+  const maxX = tx + 1;
+  const minY = ty;
+  const maxY = ty + 1;
+  const cx = Math.max(minX, Math.min(px, maxX));
+  const cy = Math.max(minY, Math.min(py, maxY));
+  const dx = px - cx;
+  const dy = py - cy;
+  return dx * dx + dy * dy < radius * radius;
+}
+
+function isCellBlockedForPlayer(
+  state: GameState,
+  tx: number,
+  ty: number,
+  player: PlayerState
+): { blocked: boolean; bomb?: BombState } {
+  if (isSolidTile(getTile(state, tx, ty))) {
+    return { blocked: true };
+  }
+  const b = bombAtTile(state, tx, ty);
+  if (b) {
+    if (b.passThroughIds.includes(player.id)) {
+      return { blocked: false, bomb: b };
+    }
+    return { blocked: true, bomb: b };
+  }
+  return { blocked: false };
+}
+
+function canStandAt(state: GameState, x: number, y: number, player: PlayerState): boolean {
+  const r = PLAYER_HITBOX_RADIUS;
+  const minTx = Math.floor(x - r);
+  const maxTx = Math.floor(x + r);
+  const minTy = Math.floor(y - r);
+  const maxTy = Math.floor(y + r);
+
+  for (let ty = minTy; ty <= maxTy; ty++) {
+    for (let tx = minTx; tx <= maxTx; tx++) {
+      const check = isCellBlockedForPlayer(state, tx, ty, player);
+      if (check.blocked && playerOverlapsTile(x, y, tx, ty, r)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function tryKickBomb(state: GameState, player: PlayerState, dx: number, dy: number): void {
+  if (!player.hasKick) return;
+  const adx = Math.abs(dx) >= Math.abs(dy) ? Math.sign(dx) : 0;
+  const ady = adx === 0 ? Math.sign(dy) : 0;
+  if (adx === 0 && ady === 0) return;
+
+  const ptx = Math.floor(player.x);
+  const pty = Math.floor(player.y);
+  const targetTx = ptx + adx;
+  const targetTy = pty + ady;
+  const bomb = bombAtTile(state, targetTx, targetTy);
+  if (!bomb || bomb.slideDx !== 0 || bomb.slideDy !== 0) return;
+
+  // Only kick if player is actually pushing toward the bomb center
+  const nextTx = bomb.tx + adx;
+  const nextTy = bomb.ty + ady;
+  if (isSolidTile(getTile(state, nextTx, nextTy))) return;
+  if (bombAtTile(state, nextTx, nextTy)) return;
+
+  bomb.slideDx = adx;
+  bomb.slideDy = ady;
+  state.events.push({ type: "bomb_kicked", tx: bomb.tx, ty: bomb.ty, playerId: player.id });
+}
+
+function movePlayerWithCornerSlide(state: GameState, player: PlayerState, ix: number, iy: number, dt: number): void {
+  const len = Math.hypot(ix, iy);
+  if (len < 0.01) {
+    player.moving = false;
+    return;
+  }
+
+  const nx = ix / len;
+  const ny = iy / len;
+  player.moving = true;
+
+  if (Math.abs(nx) >= Math.abs(ny)) {
+    player.dir = nx > 0 ? "E" : "W";
+  } else {
+    player.dir = ny > 0 ? "S" : "N";
+  }
+
+  const speed = BASE_PLAYER_SPEED_TILES + player.speedTier * SPEED_STEP_TILES;
+  const stepDist = speed * dt;
+
+  // Move X with corner sliding
+  if (Math.abs(nx) > 0.01) {
+    const targetX = player.x + nx * stepDist;
+    if (canStandAt(state, targetX, player.y, player)) {
+      player.x = targetX;
+    } else {
+      tryKickBomb(state, player, Math.sign(nx), 0);
+      // Corner slide along Y toward nearest open corridor center
+      const curTy = Math.floor(player.y);
+      const centerY = curTy + 0.5;
+      const offset = player.y - centerY;
+      const aheadTx = Math.floor(player.x + Math.sign(nx) * (PLAYER_HITBOX_RADIUS + 0.15));
+      if (Math.abs(offset) <= CORNER_SLIDE_THRESHOLD) {
+        if (!isCellBlockedForPlayer(state, aheadTx, curTy, player).blocked) {
+          const slideDir = Math.sign(centerY - player.y);
+          const slideY = player.y + slideDir * Math.min(stepDist, Math.abs(centerY - player.y));
+          if (canStandAt(state, player.x, slideY, player)) {
+            player.y = slideY;
+          }
+        }
+      }
+    }
+  }
+
+  // Move Y with corner sliding
+  if (Math.abs(ny) > 0.01) {
+    const targetY = player.y + ny * stepDist;
+    if (canStandAt(state, player.x, targetY, player)) {
+      player.y = targetY;
+    } else {
+      tryKickBomb(state, player, 0, Math.sign(ny));
+      const curTx = Math.floor(player.x);
+      const centerX = curTx + 0.5;
+      const offset = player.x - centerX;
+      const aheadTy = Math.floor(player.y + Math.sign(ny) * (PLAYER_HITBOX_RADIUS + 0.15));
+      if (Math.abs(offset) <= CORNER_SLIDE_THRESHOLD) {
+        if (!isCellBlockedForPlayer(state, curTx, aheadTy, player).blocked) {
+          const slideDir = Math.sign(centerX - player.x);
+          const slideX = player.x + slideDir * Math.min(stepDist, Math.abs(centerX - player.x));
+          if (canStandAt(state, slideX, player.y, player)) {
+            player.x = slideX;
+          }
+        }
+      }
+    }
+  }
+}
+
+function rollPowerup(seed: number, tx: number, ty: number): PowerupType | null {
+  const rng = mulberry32((seed ^ (tx * 73856093) ^ (ty * 19349663)) >>> 0);
+  if (rng() > POWERUP_DROP_CHANCE) return null;
+  const total = POWERUP_WEIGHTS.reduce((s, w) => s + w.weight, 0);
+  let pick = rng() * total;
+  for (const item of POWERUP_WEIGHTS) {
+    pick -= item.weight;
+    if (pick <= 0) return item.type;
+  }
+  return "bomb_up";
+}
+
+function addFlame(state: GameState, tx: number, ty: number, part: FlamePart, ownerId: string): void {
+  const existing = state.flames.find((f) => f.tx === tx && f.ty === ty);
+  if (existing) {
+    existing.remainingMs = EXPLOSION_DURATION_MS;
+    existing.durationMs = EXPLOSION_DURATION_MS;
+    if (part === "center") existing.part = "center";
+    return;
+  }
+  state.flames.push({
+    tx,
+    ty,
+    part,
+    ownerId,
+    remainingMs: EXPLOSION_DURATION_MS,
+    durationMs: EXPLOSION_DURATION_MS,
+  });
+}
+
+function detonateBombs(state: GameState, initialBombIds: string[], isChainStart = false): void {
+  const queue = [...initialBombIds];
+  const visited = new Set<string>();
+
+  let stepIdx = 0;
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+
+    const bIdx = state.bombs.findIndex((b) => b.id === id);
+    if (bIdx === -1) continue;
+    const bomb = state.bombs[bIdx]!;
+    state.bombs.splice(bIdx, 1);
+
+    const owner = state.players.find((p) => p.id === bomb.ownerId);
+    if (owner && owner.activeBombs > 0) {
+      owner.activeBombs--;
+    }
+
+    state.events.push({
+      type: "bomb_exploded",
+      tx: bomb.tx,
+      ty: bomb.ty,
+      chain: isChainStart || stepIdx > 0,
+      maxRange: bomb.range,
+    });
+    stepIdx++;
+
+    addFlame(state, bomb.tx, bomb.ty, "center", bomb.ownerId);
+
+    // Check if another bomb shares this exact tile
+    for (const other of state.bombs) {
+      if (other.tx === bomb.tx && other.ty === bomb.ty && !visited.has(other.id)) {
+        queue.push(other.id);
+      }
+    }
+
+    const dirs: Array<{ dx: number; dy: number; arm: FlamePart; tip: FlamePart }> = [
+      { dx: 0, dy: -1, arm: "arm_v", tip: "tip_n" },
+      { dx: 0, dy: 1, arm: "arm_v", tip: "tip_s" },
+      { dx: 1, dy: 0, arm: "arm_h", tip: "tip_e" },
+      { dx: -1, dy: 0, arm: "arm_h", tip: "tip_w" },
+    ];
+
+    for (const d of dirs) {
+      for (let dist = 1; dist <= bomb.range; dist++) {
+        const tx = bomb.tx + d.dx * dist;
+        const ty = bomb.ty + d.dy * dist;
+        const tile = getTile(state, tx, ty);
+
+        if (tile === TileType.Wall || tile === TileType.SuddenDeath) {
+          break;
+        }
+
+        if (tile === TileType.Destructible) {
+          setTile(state, tx, ty, TileType.Floor);
+          if (owner) owner.blocksDestroyed++;
+          state.events.push({ type: "block_destroyed", tx, ty, playerId: bomb.ownerId });
+          addFlame(state, tx, ty, d.tip, bomb.ownerId);
+
+          const drop = rollPowerup(state.seed, tx, ty);
+          if (drop) {
+            state.powerups.push({
+              id: `pu_${state.tick}_${tx}_${ty}`,
+              tx,
+              ty,
+              type: drop,
+              spawnedTick: state.tick,
+            });
+          }
+          break;
+        }
+
+        const hitBomb = state.bombs.find((b) => b.tx === tx && b.ty === ty && !visited.has(b.id));
+        const isLast = dist === bomb.range;
+        addFlame(state, tx, ty, isLast ? d.tip : d.arm, bomb.ownerId);
+
+        if (hitBomb) {
+          queue.push(hitBomb.id);
+          break;
+        }
+      }
+    }
+  }
+}
+
+function updateSlidingBombs(state: GameState, dt: number): void {
+  for (const bomb of state.bombs) {
+    // Update passThroughIds: remove players who no longer overlap this bomb
+    if (bomb.passThroughIds.length > 0) {
+      bomb.passThroughIds = bomb.passThroughIds.filter((pid) => {
+        const p = state.players.find((pl) => pl.id === pid && pl.alive);
+        return p ? playerOverlapsTile(p.x, p.y, bomb.tx, bomb.ty, PLAYER_HITBOX_RADIUS) : false;
+      });
+    }
+
+    if (bomb.slideDx === 0 && bomb.slideDy === 0) continue;
+
+    const nextX = bomb.x + bomb.slideDx * KICK_SPEED_TILES_PER_SEC * dt;
+    const nextY = bomb.y + bomb.slideDy * KICK_SPEED_TILES_PER_SEC * dt;
+    const leadTx = Math.floor(nextX + bomb.slideDx * 0.48);
+    const leadTy = Math.floor(nextY + bomb.slideDy * 0.48);
+
+    const tile = getTile(state, leadTx, leadTy);
+    const hitOtherBomb = state.bombs.some((b) => b.id !== bomb.id && b.tx === leadTx && b.ty === leadTy);
+    const hitPlayer = state.players.some(
+      (p) => p.alive && !bomb.passThroughIds.includes(p.id) && playerOverlapsTile(p.x, p.y, leadTx, leadTy, 0.32)
+    );
+
+    if (isSolidTile(tile) || hitOtherBomb || hitPlayer) {
+      bomb.slideDx = 0;
+      bomb.slideDy = 0;
+      bomb.x = bomb.tx + 0.5;
+      bomb.y = bomb.ty + 0.5;
+    } else {
+      bomb.x = nextX;
+      bomb.y = nextY;
+      bomb.tx = Math.floor(bomb.x);
+      bomb.ty = Math.floor(bomb.y);
+    }
+  }
+}
+
+function applyPowerup(player: PlayerState, type: PowerupType): void {
+  switch (type) {
+    case "bomb_up":
+      player.maxBombs = Math.min(MAX_BOMBS, player.maxBombs + 1);
+      break;
+    case "fire_up":
+      player.fireRange = Math.min(MAX_RANGE, player.fireRange + 1);
+      break;
+    case "speed_up":
+      player.speedTier = Math.min(MAX_SPEED_TIER, player.speedTier + 1);
+      break;
+    case "kick":
+      player.hasKick = true;
+      break;
+    case "shield":
+      player.hasShield = true;
+      break;
+  }
+}
+
+function updateSuddenDeath(state: GameState, dtMs: number): void {
+  if (!state.suddenDeathActive && state.remainingMs <= SUDDEN_DEATH_START_MS) {
+    state.suddenDeathActive = true;
+    state.suddenDeathNextStepMs = 0;
+  }
+
+  // Tick existing falling warnings
+  for (let i = state.fallingWarnings.length - 1; i >= 0; i--) {
+    const w = state.fallingWarnings[i]!;
+    w.remainingMs -= dtMs;
+    if (w.remainingMs <= 0) {
+      state.fallingWarnings.splice(i, 1);
+      setTile(state, w.tx, w.ty, TileType.SuddenDeath);
+      state.events.push({ type: "sudden_death_drop", tx: w.tx, ty: w.ty });
+
+      // Remove bombs/powerups/flames in crushed cell
+      for (let bi = state.bombs.length - 1; bi >= 0; bi--) {
+        const b = state.bombs[bi]!;
+        if (b.tx === w.tx && b.ty === w.ty) {
+          const owner = state.players.find((p) => p.id === b.ownerId);
+          if (owner && owner.activeBombs > 0) owner.activeBombs--;
+          state.bombs.splice(bi, 1);
+        }
+      }
+      state.powerups = state.powerups.filter((pu) => !(pu.tx === w.tx && pu.ty === w.ty));
+
+      // Crush any player inside the cell (bypasses shield)
+      for (const p of state.players) {
+        if (!p.alive) continue;
+        if (Math.floor(p.x) === w.tx && Math.floor(p.y) === w.ty) {
+          p.alive = false;
+          state.events.push({ type: "player_eliminated", tx: w.tx, ty: w.ty, playerId: p.id, killerId: null });
+        }
+      }
+    }
+  }
+
+  if (!state.suddenDeathActive) return;
+
+  state.suddenDeathNextStepMs -= dtMs;
+  if (state.suddenDeathNextStepMs <= 0 && state.suddenDeathIndex < state.spiralOrder.length) {
+    state.suddenDeathNextStepMs = SUDDEN_DEATH_STEP_MS;
+    const cell = state.spiralOrder[state.suddenDeathIndex++]!;
+    if (getTile(state, cell.tx, cell.ty) !== TileType.Wall && getTile(state, cell.tx, cell.ty) !== TileType.SuddenDeath) {
+      state.fallingWarnings.push({
+        tx: cell.tx,
+        ty: cell.ty,
+        remainingMs: SUDDEN_DEATH_TELEGRAPH_MS,
+      });
+    }
+  }
+}
+
+export function computeScoreboard(state: GameState): ScoreEntry[] {
+  const entries = state.players.map((p) => {
+    const survivedSec = Math.floor(p.survivedMs / 1000);
+    const winBonus = state.winnerId === p.id ? SCORE_WIN_BONUS : 0;
+    const totalScore =
+      p.kills * SCORE_PER_KILL +
+      p.blocksDestroyed * SCORE_PER_BLOCK +
+      survivedSec * SCORE_PER_SURVIVAL_SEC +
+      winBonus;
+
+    return {
+      playerId: p.id,
+      name: p.name,
+      characterId: p.characterId,
+      slotIndex: p.slotIndex,
+      ringColor: p.ringColor,
+      isBot: p.isBot,
+      alive: p.alive,
+      kills: p.kills,
+      blocksDestroyed: p.blocksDestroyed,
+      survivedSec,
+      winBonus,
+      totalScore,
+      rank: 1,
+    };
+  });
+
+  entries.sort((a, b) => {
+    if (a.alive !== b.alive) return a.alive ? -1 : 1;
+    if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
+    return b.kills - a.kills;
+  });
+
+  entries.forEach((e, i) => {
+    e.rank = i + 1;
+  });
+  return entries;
+}
+
+export function stepGameState(
+  state: GameState,
+  inputsByPlayerId: Record<string, PlayerInput | undefined>,
+  dt: number
+): void {
+  state.events = [];
+  state.tick++;
+  const dtMs = dt * 1000;
+
+  if (state.phase === "finished") return;
+
+  if (state.phase === "countdown") {
+    const prevSec = Math.ceil(state.countdownMs / 1000);
+    state.countdownMs = Math.max(0, state.countdownMs - dtMs);
+    const nextSec = Math.ceil(state.countdownMs / 1000);
+    if (nextSec < prevSec && nextSec > 0) {
+      state.events.push({ type: "countdown", value: nextSec });
+    }
+    if (state.countdownMs <= 0) {
+      state.phase = "playing";
+      state.events.push({ type: "countdown", value: 0 });
+    }
+    return;
+  }
+
+  if (state.phase === "finishing") {
+    state.finishHoldMs -= dtMs;
+    // Keep flames & particles ticking visually during finish hold
+    for (let i = state.flames.length - 1; i >= 0; i--) {
+      state.flames[i]!.remainingMs -= dtMs;
+      if (state.flames[i]!.remainingMs <= 0) state.flames.splice(i, 1);
+    }
+    if (state.finishHoldMs <= 0) {
+      const alivePlayers = state.players.filter((p) => p.alive);
+      state.winnerId = alivePlayers.length === 1 ? alivePlayers[0]!.id : null;
+      state.scoreboard = computeScoreboard(state);
+      state.phase = "finished";
+    }
+    return;
+  }
+
+  // Active playing phase
+  state.remainingMs = Math.max(0, state.remainingMs - dtMs);
+
+  // 1. Player inputs, movement, bomb placement
+  for (const player of state.players) {
+    if (!player.alive) continue;
+    player.survivedMs += dtMs;
+    if (player.invulnMs > 0) {
+      player.invulnMs = Math.max(0, player.invulnMs - dtMs);
+    }
+
+    const input = inputsByPlayerId[player.id];
+    if (input) {
+      if (input.seq > player.lastProcessedInputSeq) {
+        player.lastProcessedInputSeq = input.seq;
+      }
+      movePlayerWithCornerSlide(state, player, input.moveX, input.moveY, dt);
+
+      if (input.placeBomb && player.activeBombs < player.maxBombs) {
+        const tx = Math.floor(player.x);
+        const ty = Math.floor(player.y);
+        if (!isSolidTile(getTile(state, tx, ty)) && !bombAtTile(state, tx, ty)) {
+          const overlappingIds = state.players
+            .filter((p) => p.alive && playerOverlapsTile(p.x, p.y, tx, ty, PLAYER_HITBOX_RADIUS))
+            .map((p) => p.id);
+
+          state.bombs.push({
+            id: `b_${state.tick}_${tx}_${ty}_${player.id}`,
+            ownerId: player.id,
+            tx,
+            ty,
+            x: tx + 0.5,
+            y: ty + 0.5,
+            range: player.fireRange,
+            fuseMs: BOMB_FUSE_MS,
+            slideDx: 0,
+            slideDy: 0,
+            passThroughIds: overlappingIds.includes(player.id) ? overlappingIds : [...overlappingIds, player.id],
+          });
+          player.activeBombs++;
+          state.events.push({ type: "bomb_placed", tx, ty, playerId: player.id });
+        }
+      }
+    } else {
+      player.moving = false;
+    }
+  }
+
+  // 2. Sliding bombs
+  updateSlidingBombs(state, dt);
+
+  // 3. Bomb fuses & chain detonation on existing flames
+  const toDetonate: string[] = [];
+  for (const bomb of state.bombs) {
+    bomb.fuseMs -= dtMs;
+    const onFlame = state.flames.some((f) => f.tx === bomb.tx && f.ty === bomb.ty);
+    if (bomb.fuseMs <= 0 || onFlame) {
+      toDetonate.push(bomb.id);
+    }
+  }
+  if (toDetonate.length > 0) {
+    const triggeredByFlame = toDetonate.some((id) => {
+      const b = state.bombs.find((x) => x.id === id);
+      return b ? state.flames.some((f) => f.tx === b.tx && f.ty === b.ty) : false;
+    });
+    detonateBombs(state, toDetonate, triggeredByFlame);
+  }
+
+  // 4. Flames tick & damage players / burn exposed floor powerups
+  for (let i = state.flames.length - 1; i >= 0; i--) {
+    const f = state.flames[i]!;
+    f.remainingMs -= dtMs;
+    if (f.remainingMs <= 0) {
+      state.flames.splice(i, 1);
+    }
+  }
+
+  // Burn exposed powerups (ignore newly spawned on this exact tick)
+  state.powerups = state.powerups.filter((pu) => {
+    if (pu.spawnedTick === state.tick) return true;
+    return !state.flames.some((f) => f.tx === pu.tx && f.ty === pu.ty);
+  });
+
+  // Check player-flame collision
+  for (const player of state.players) {
+    if (!player.alive || player.invulnMs > 0) continue;
+    const ptx = Math.floor(player.x);
+    const pty = Math.floor(player.y);
+    const hitFlame = state.flames.find(
+      (f) => f.tx === ptx && f.ty === pty
+    );
+    if (hitFlame) {
+      if (player.hasShield) {
+        player.hasShield = false;
+        player.invulnMs = SHIELD_IFRAMES_MS;
+        state.events.push({ type: "shield_break", tx: ptx, ty: pty, playerId: player.id });
+      } else {
+        player.alive = false;
+        player.moving = false;
+        const killerId = hitFlame.ownerId !== player.id ? hitFlame.ownerId : null;
+        if (killerId) {
+          const killer = state.players.find((p) => p.id === killerId);
+          if (killer) killer.kills++;
+        }
+        state.events.push({ type: "player_eliminated", tx: ptx, ty: pty, playerId: player.id, killerId });
+      }
+    }
+  }
+
+  // 5. Powerup pickups
+  for (const player of state.players) {
+    if (!player.alive) continue;
+    const ptx = Math.floor(player.x);
+    const pty = Math.floor(player.y);
+    for (let i = state.powerups.length - 1; i >= 0; i--) {
+      const pu = state.powerups[i]!;
+      if (pu.tx === ptx && pu.ty === pty) {
+        applyPowerup(player, pu.type);
+        state.powerups.splice(i, 1);
+        state.events.push({ type: "powerup_pickup", tx: ptx, ty: pty, playerId: player.id, powerup: pu.type });
+      }
+    }
+  }
+
+  // 6. Sudden Death
+  updateSuddenDeath(state, dtMs);
+
+  // 7. Match end check
+  const aliveCount = state.players.filter((p) => p.alive).length;
+  if (aliveCount <= 1 || state.remainingMs <= 0) {
+    if (state.remainingMs <= 0 && aliveCount > 1) {
+      // Time expired with multiple survivors -> draw or highest score
+      state.winnerId = null;
+      state.scoreboard = computeScoreboard(state);
+      state.phase = "finished";
+    } else {
+      state.phase = "finishing";
+      state.finishHoldMs = MATCH_FINISH_HOLD_MS;
+    }
+  }
+}

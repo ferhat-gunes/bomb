@@ -1,0 +1,28 @@
+# Dependencies & build
+node_modules/
+dist/
+build/
+.wrangler/
+.turbo/
+
+# Secrets & environment
+.env
+.env.*
+*.env
+keys.env
+.dev.vars
+
+# Raw / intermediate pixel art, installed skills & vendored repos
+pixel_chars/
+.agents/
+.vendor/
+
+# Test & coverage artifacts
+playwright-report/
+test-results/
+coverage/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+*.log

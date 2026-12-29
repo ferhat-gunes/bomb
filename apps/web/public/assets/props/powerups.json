@@ -1,0 +1,13 @@
+{
+  "cell": [
+    64,
+    64
+  ],
+  "icons": [
+    "bomb_up",
+    "fire_up",
+    "speed_up",
+    "kick",
+    "shield"
+  ]
+}

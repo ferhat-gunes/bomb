@@ -1,0 +1,22 @@
+{
+  "cell": [
+    64,
+    64
+  ],
+  "cols": 8,
+  "rows": [
+    "center",
+    "arm_h",
+    "arm_v",
+    "tip_n",
+    "tip_s",
+    "tip_e",
+    "tip_w"
+  ],
+  "fps": 16,
+  "loop": false,
+  "pivot": [
+    32,
+    32
+  ]
+}

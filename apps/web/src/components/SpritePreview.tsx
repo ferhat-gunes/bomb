@@ -1,0 +1,56 @@
+import { useEffect, useRef } from "react";
+
+interface SpritePreviewProps {
+  characterId: string;
+  mode?: "walk" | "idle" | "victory";
+  size?: number;
+}
+
+export function SpritePreview({ characterId, mode = "walk", size = 56 }: SpritePreviewProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    let raf = 0;
+    const img = new Image();
+    const src =
+      mode === "victory"
+        ? `/assets/characters/${characterId}/emotes.png`
+        : `/assets/characters/${characterId}/${mode}.png`;
+    img.src = src;
+
+    const frameCount = mode === "victory" ? 4 : 8;
+    const fps = mode === "idle" ? 5 : mode === "victory" ? 6 : 9;
+    const t0 = performance.now();
+
+    const draw = (now: number) => {
+      if (!alive) return;
+      const canvas = canvasRef.current;
+      if (canvas && img.complete && img.naturalWidth > 0) {
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.clearRect(0, 0, size, size);
+          const frame = Math.floor(((now - t0) / 1000) * fps) % frameCount;
+          ctx.drawImage(img, frame * 64, 0, 64, 64, 0, 0, size, size);
+        }
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+    };
+  }, [characterId, mode, size]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={size}
+      height={size}
+      className="pixelated"
+      style={{ width: size, height: size, display: "block" }}
+    />
+  );
+}

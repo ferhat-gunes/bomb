@@ -1,0 +1,22 @@
+{
+  "character": "steel",
+  "cell": [
+    64,
+    64
+  ],
+  "footY": 58,
+  "animations": {
+    "victory": {
+      "row": 0,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    "defeat": {
+      "row": 1,
+      "frames": 4,
+      "fps": 6,
+      "loop": false
+    }
+  }
+}
