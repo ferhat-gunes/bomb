@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { BotDifficulty, CHARACTERS, MAP_CONFIGS, MapId } from "@bomb/shared";
+import { AssetAtlas } from "../game/assets.js";
 import { LocalMatchConfig } from "../game/localRunner.js";
 import { sound } from "../game/sound.js";
+import { MapPreviewCanvas } from "./MapPreviewCanvas.js";
 import { SpritePreview } from "./SpritePreview.js";
 
 interface BotSetupScreenProps {
   username: string;
+  atlas: AssetAtlas;
   onBack: () => void;
   onStart: (cfg: LocalMatchConfig) => void;
 }
 
 const MAPS: MapId[] = ["classic", "castle", "volcanic"];
 
-export function BotSetupScreen({ username, onBack, onStart }: BotSetupScreenProps) {
+export function BotSetupScreen({ username, atlas, onBack, onStart }: BotSetupScreenProps) {
   const [step, setStep] = useState<"hero" | "arena">("hero");
   const [charIdx, setCharIdx] = useState(0);
   const [mapIdx, setMapIdx] = useState(0);
@@ -22,6 +25,7 @@ export function BotSetupScreen({ username, onBack, onStart }: BotSetupScreenProp
   const hero = CHARACTERS[charIdx]!;
   const mapId = MAPS[mapIdx]!;
   const mapCfg = MAP_CONFIGS[mapId];
+  const shortTrait = hero.stats.traitName.split(" (")[0]!;
 
   const cycleHero = (delta: number) => {
     sound.uiClick();
@@ -73,26 +77,12 @@ export function BotSetupScreen({ username, onBack, onStart }: BotSetupScreenProp
 
               <div className="hero-showcase">
                 <div className="hero-pedestal">
-                  <SpritePreview characterId={hero.id} mode="walk" size={192} />
+                  <SpritePreview characterId={hero.id} mode="walk" size={256} />
                 </div>
-                <div className="pixel-title" style={{ fontSize: "1.15rem", color: hero.accent }}>
+                <div className="pixel-title hero-name-glow" style={{ color: hero.accent }}>
                   {hero.name.toUpperCase()}
                 </div>
-                <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>{hero.title}</div>
-                <div className="trait-badge">{hero.stats.traitName}</div>
-
-                <div className="stat-bars">
-                  <StatBar label="CAN" value={hero.stats.hp} max={5} color="#ef4444" />
-                  <StatBar label="HIZ" value={1 + hero.stats.speedTier} max={4} color="#38bdf8" />
-                  <StatBar label="BOMBA" value={hero.stats.maxBombs} max={3} color="#f97316" />
-                  <StatBar label="MENZİL" value={hero.stats.fireRange} max={4} color="#fde047" />
-                </div>
-                {(hero.stats.hasKick || hero.stats.hasShield) && (
-                  <div className="perk-row">
-                    {hero.stats.hasKick && <span className="perk-pill">TEKME</span>}
-                    {hero.stats.hasShield && <span className="perk-pill">KALKAN</span>}
-                  </div>
-                )}
+                <div className="trait-badge">{shortTrait}</div>
               </div>
 
               <button type="button" className="carousel-arrow" aria-label="Sonraki Kahraman" onClick={() => cycleHero(1)}>
@@ -100,7 +90,16 @@ export function BotSetupScreen({ username, onBack, onStart }: BotSetupScreenProp
               </button>
             </div>
 
-            <div className="wizard-footer">
+            <div className="wizard-footer" style={{ width: "100%" }}>
+              <div className="hero-stats-dock">
+                <StatStarChip icon="heart" value={hero.stats.hp} max={5} color="#ef4444" title="Can" />
+                <StatStarChip icon="speed" value={1 + hero.stats.speedTier} max={4} color="#38bdf8" title="Hız" />
+                <StatStarChip icon="bomb" value={hero.stats.maxBombs} max={3} color="#f97316" title="Bomba" />
+                <StatStarChip icon="fire" value={hero.stats.fireRange} max={4} color="#fde047" title="Menzil" />
+                {hero.stats.hasKick && <PerkIconBadge col={3} label="TEKME" />}
+                {hero.stats.hasShield && <PerkIconBadge col={4} label="KALKAN" />}
+              </div>
+
               <div className="dot-strip">
                 {CHARACTERS.map((c, idx) => (
                   <span
@@ -133,11 +132,11 @@ export function BotSetupScreen({ username, onBack, onStart }: BotSetupScreenProp
               </button>
 
               <div className="map-showcase">
-                <img src={`/assets/ui/map_${mapId}.png`} alt={mapCfg.name} className="map-preview-img pixelated" />
-                <div className="pixel-title" style={{ fontSize: "1rem", color: "var(--gold)" }}>
+                <MapPreviewCanvas mapId={mapId} atlas={atlas} className="map-preview-canvas pixelated" />
+                <div className="pixel-title" style={{ fontSize: "0.95rem", color: "var(--gold)" }}>
                   {mapCfg.name.toUpperCase()}
                 </div>
-                <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>{mapCfg.subtitle}</div>
+                <div style={{ fontSize: "0.75rem", color: "var(--muted)" }}>{mapCfg.subtitle}</div>
               </div>
 
               <button type="button" className="carousel-arrow" aria-label="Sonraki Harita" onClick={() => cycleMap(1)}>
@@ -203,19 +202,63 @@ export function BotSetupScreen({ username, onBack, onStart }: BotSetupScreenProp
   );
 }
 
-function StatBar({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+function StatStarChip({
+  icon,
+  value,
+  max,
+  color,
+  title,
+}: {
+  icon: "heart" | "bomb" | "fire" | "speed";
+  value: number;
+  max: number;
+  color: string;
+  title: string;
+}) {
+  const puPos = icon === "bomb" ? "0% 0%" : icon === "fire" ? "25% 0%" : "50% 0%";
   return (
-    <div className="stat-bar-row">
-      <span className="stat-label">{label}</span>
-      <div className="stat-pips">
+    <div className="stat-star-chip" title={title}>
+      {icon === "heart" ? (
+        <span className="stat-heart-icon" aria-hidden="true">
+          ♥
+        </span>
+      ) : (
+        <span
+          className="pixelated stat-pu-icon"
+          style={{
+            backgroundImage: "url(/assets/props/powerups.png)",
+            backgroundSize: "500% 100%",
+            backgroundPosition: puPos,
+          }}
+        />
+      )}
+      <div className="star-pips">
         {Array.from({ length: max }).map((_, i) => (
           <span
             key={i}
-            className="stat-pip"
-            style={{ background: i < value ? color : "rgba(255,255,255,0.12)" }}
-          />
+            className={`star-pip ${i < value ? "filled" : ""}`}
+            style={{ color: i < value ? color : "rgba(148,163,184,0.3)" }}
+          >
+            ★
+          </span>
         ))}
       </div>
+    </div>
+  );
+}
+
+function PerkIconBadge({ col, label }: { col: number; label: string }) {
+  return (
+    <div className="stat-star-chip perk">
+      <span
+        className="pixelated stat-pu-icon"
+        style={{
+          backgroundImage: "url(/assets/props/powerups.png)",
+          backgroundSize: "500% 100%",
+          backgroundPosition: `${col * 25}% 0%`,
+        }}
+      />
+      <span style={{ fontSize: "0.64rem", color: "var(--gold)", fontWeight: 700 }}>{label}</span>
     </div>
   );
 }

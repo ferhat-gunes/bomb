@@ -1,11 +1,14 @@
 import { BotDifficulty, CHARACTERS, MAP_CONFIGS, MapId, RoomState, getCharacterMeta } from "@bomb/shared";
+import { AssetAtlas } from "../game/assets.js";
 import { sound } from "../game/sound.js";
+import { MapPreviewCanvas } from "./MapPreviewCanvas.js";
 import { SpritePreview } from "./SpritePreview.js";
 
 interface OnlineRoomScreenProps {
   room: RoomState | null;
   playerId: string | null;
   roomId: string;
+  atlas: AssetAtlas;
   error: string | null;
   onLeave: () => void;
   onSelectCharacter: (characterId: string) => void;
@@ -21,6 +24,7 @@ export function OnlineRoomScreen({
   room,
   playerId,
   roomId,
+  atlas,
   error,
   onLeave,
   onSelectCharacter,
@@ -142,12 +146,7 @@ export function OnlineRoomScreen({
           {/* Map & Bot Controls */}
           <div className="room-settings-bar">
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <img
-                src={`/assets/ui/map_${currentMapId}.png`}
-                alt={currentMap.name}
-                className="pixelated"
-                style={{ width: 64, height: 36, objectFit: "cover", border: "2px solid var(--border-bright)" }}
-              />
+              <MapPreviewCanvas mapId={currentMapId} atlas={atlas} className="room-map-thumb pixelated" />
               <div>
                 <div style={{ fontWeight: 800, fontSize: "0.8rem", color: "var(--gold)" }}>{currentMap.name}</div>
                 <div style={{ fontSize: "0.68rem", color: "var(--muted)" }}>{currentMap.subtitle}</div>

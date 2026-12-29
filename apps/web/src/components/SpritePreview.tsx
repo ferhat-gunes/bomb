@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 interface SpritePreviewProps {
   characterId: string;
-  mode?: "walk" | "idle" | "victory";
+  mode?: "walk" | "idle" | "victory" | "defeat";
   size?: number;
 }
 
@@ -18,13 +18,14 @@ export function SpritePreview({ characterId, mode = "walk", size = 56 }: SpriteP
       ctx0?.clearRect(0, 0, size, size);
     }
     const img = new Image();
-    const src =
-      mode === "victory"
-        ? `/assets/characters/${characterId}/emotes.png`
-        : `/assets/characters/${characterId}/${mode}.png`;
+    const isEmote = mode === "victory" || mode === "defeat";
+    const src = isEmote
+      ? `/assets/characters/${characterId}/emotes.png`
+      : `/assets/characters/${characterId}/${mode}.png`;
 
-    const frameCount = mode === "victory" ? 4 : 8;
-    const fps = mode === "idle" ? 5 : mode === "victory" ? 6 : 9;
+    const frameCount = isEmote ? 4 : 8;
+    const fps = mode === "idle" ? 5 : isEmote ? 6 : 9;
+    const rowY = mode === "defeat" ? 64 : 0;
     const t0 = performance.now();
 
     const drawFrame = (now: number) => {
@@ -35,7 +36,7 @@ export function SpritePreview({ characterId, mode = "walk", size = 56 }: SpriteP
           ctx.imageSmoothingEnabled = false;
           ctx.clearRect(0, 0, size, size);
           const frame = Math.floor(((now - t0) / 1000) * fps) % frameCount;
-          ctx.drawImage(img, frame * 64, 0, 64, 64, 0, 0, size, size);
+          ctx.drawImage(img, frame * 64, rowY, 64, 64, 0, 0, size, size);
         }
       }
     };

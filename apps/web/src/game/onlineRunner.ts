@@ -152,7 +152,11 @@ export class OnlineMatchRunner {
 
     if (isEnd && !this.finishNotified) {
       this.finishNotified = true;
-      sound.victory();
+      if (this.displayState.winnerId === this.localPlayerId) {
+        sound.victory();
+      } else {
+        sound.defeat();
+      }
       this.callbacks.onHudUpdate(this.displayState, null);
       this.callbacks.onMatchEnd(this.displayState);
     }

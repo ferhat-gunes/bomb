@@ -5,6 +5,9 @@ export interface BotMemory {
   lastDecisionTick: number;
   cachedInput: PlayerInput;
   seq: number;
+  lastDirX: number;
+  lastDirY: number;
+  turnPauseUntilTick: number;
 }
 
 export function createBotMemory(): BotMemory {
@@ -12,6 +15,9 @@ export function createBotMemory(): BotMemory {
     lastDecisionTick: -999,
     cachedInput: { seq: 0, moveX: 0, moveY: 0, placeBomb: false },
     seq: 0,
+    lastDirX: 0,
+    lastDirY: 0,
+    turnPauseUntilTick: 0,
   };
 }
 
@@ -178,12 +184,11 @@ function moveTowardTileCenter(bot: PlayerState, tx: number, ty: number): { moveX
   const targetY = ty + 0.5;
   const dx = targetX - bot.x;
   const dy = targetY - bot.y;
-  if (Math.abs(dx) < 0.06 && Math.abs(dy) < 0.06) return { moveX: 0, moveY: 0 };
+  if (Math.abs(dx) < 0.08 && Math.abs(dy) < 0.08) return { moveX: 0, moveY: 0 };
   if (Math.abs(dx) >= Math.abs(dy)) {
-    // Center Y slightly if aligned
-    return { moveX: Math.sign(dx), moveY: Math.abs(dy) > 0.12 ? Math.sign(dy) * 0.4 : 0 };
+    return { moveX: Math.sign(dx), moveY: 0 };
   }
-  return { moveX: Math.abs(dx) > 0.12 ? Math.sign(dx) * 0.4 : 0, moveY: Math.sign(dy) };
+  return { moveX: 0, moveY: Math.sign(dy) };
 }
 
 function isAdjacentTo(tx: number, ty: number, pred: (nx: number, ny: number) => boolean): boolean {
@@ -201,20 +206,49 @@ export function computeBotInput(
   }
 
   const diff: BotDifficulty = bot.botDifficulty ?? "medium";
-  const decisionPeriodTicks = diff === "easy" ? 18 : diff === "medium" ? 10 : 5;
-  const maxEnemyFuseMs = diff === "easy" ? 1250 : diff === "medium" ? 1700 : 2050;
-
-  if (state.tick - memory.lastDecisionTick < decisionPeriodTicks) {
-    // Keep moving smoothly between decisions, never spam placeBomb
-    return { ...memory.cachedInput, placeBomb: false };
-  }
-  memory.lastDecisionTick = state.tick;
-  memory.seq++;
+  const decisionPeriodTicks = diff === "easy" ? 28 : diff === "medium" ? 18 : 10;
+  const maxEnemyFuseMs = diff === "easy" ? 950 : diff === "medium" ? 1350 : 1750;
+  const turnPauseTicks = diff === "easy" ? 14 : diff === "medium" ? 9 : 5;
 
   const btx = Math.floor(bot.x);
   const bty = Math.floor(bot.y);
   const danger = buildDangerGrid(state, undefined, maxEnemyFuseMs, bot.id);
   const curDanger = danger[tileIndex(btx, bty, state.width)] ?? 0;
+
+  if (curDanger > 0) {
+    memory.turnPauseUntilTick = 0;
+  }
+
+  if (curDanger === 0 && state.tick < memory.turnPauseUntilTick) {
+    return { seq: memory.seq, moveX: 0, moveY: 0, placeBomb: false };
+  }
+
+  if (curDanger === 0 && state.tick - memory.lastDecisionTick < decisionPeriodTicks) {
+    return { ...memory.cachedInput, placeBomb: false };
+  }
+  memory.lastDecisionTick = state.tick;
+  memory.seq++;
+
+  const commitDirection = (mx: number, my: number, dropBomb: boolean): PlayerInput => {
+    const sx = Math.sign(mx);
+    const sy = Math.sign(my);
+    const changed =
+      (memory.lastDirX !== 0 || memory.lastDirY !== 0) &&
+      (sx !== 0 || sy !== 0) &&
+      (sx !== memory.lastDirX || sy !== memory.lastDirY);
+
+    if (curDanger === 0 && changed && !dropBomb) {
+      memory.turnPauseUntilTick = state.tick + turnPauseTicks;
+      memory.lastDirX = sx;
+      memory.lastDirY = sy;
+      memory.cachedInput = { seq: memory.seq, moveX: 0, moveY: 0, placeBomb: false };
+      return memory.cachedInput;
+    }
+    memory.lastDirX = sx;
+    memory.lastDirY = sy;
+    memory.cachedInput = { seq: memory.seq, moveX: mx, moveY: my, placeBomb: dropBomb };
+    return memory.cachedInput;
+  };
 
   let moveX = 0;
   let moveY = 0;
@@ -260,8 +294,7 @@ export function computeBotInput(
   );
   if (puNode) {
     const m = moveTowardTileCenter(bot, btx + puNode.firstDx, bty + puNode.firstDy);
-    memory.cachedInput = { seq: memory.seq, moveX: m.moveX, moveY: m.moveY, placeBomb: false };
-    return memory.cachedInput;
+    return commitDirection(m.moveX, m.moveY, false);
   }
 
   // 3. Check if we can place a bomb safely right here (to hit enemy or destructible)
@@ -362,5 +395,5 @@ export function computeBotInput(
   }
 
   memory.cachedInput = { seq: memory.seq, moveX, moveY, placeBomb };
-  return memory.cachedInput;
+  return commitDirection(moveX, moveY, placeBomb);
 }

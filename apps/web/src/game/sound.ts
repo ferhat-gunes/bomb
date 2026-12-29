@@ -144,6 +144,11 @@ class SoundEngine {
     const notes = [523, 659, 784, 1046];
     notes.forEach((n, i) => this.tone(n, n, i === 3 ? 0.32 : 0.11, "square", 0.12, i * 0.1));
   }
+
+  defeat(): void {
+    const notes = [392, 349, 311, 261];
+    notes.forEach((n, i) => this.tone(n, n, i === 3 ? 0.35 : 0.13, "sawtooth", 0.1, i * 0.11));
+  }
 }
 
 export const sound = new SoundEngine();

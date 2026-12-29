@@ -329,6 +329,7 @@ export function App() {
     return (
       <BotSetupScreen
         username={username}
+        atlas={atlas}
         onBack={() => setScreen("home")}
         onStart={(cfg) => {
           setBotCfg(cfg);
@@ -360,6 +361,7 @@ export function App() {
         room={onlineRoom}
         playerId={onlinePlayerId}
         roomId={activeRoomId}
+        atlas={atlas}
         error={onlineError}
         onLeave={leaveOnlineRoom}
         onSelectCharacter={(characterId) => sendRoomMsg({ type: "select_character", characterId })}
@@ -395,6 +397,7 @@ export function App() {
       {finalState && (
         <ScoreboardModal
           state={finalState}
+          localPlayerId={localId}
           rematchLabel={isOnline ? "Lobiye Dön (Tekrar Oyna)" : "Tekrar Oyna"}
           onRematch={() => {
             if (isOnline) {

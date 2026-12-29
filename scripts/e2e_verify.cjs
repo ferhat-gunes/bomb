@@ -78,13 +78,22 @@ async function assertFullscreenCanvasDrawn(page, label) {
       throw new Error(`Invalid PWA manifest: ${JSON.stringify(manifest)}`);
     }
 
-    // Step 1: Hero Carousel
+    // Step 1: Hero Carousel (box-free huge hero + bottom icon/star dock)
     await pDesk.getByRole("button", { name: "BOTA KARŞI" }).click();
     await pDesk.getByText("1/2 KAHRAMAN SEÇ").waitFor();
     await assertNoOverflow(pDesk, "desktop-hero");
-    const heroCanvasW = await pDesk.locator(".hero-pedestal canvas").evaluate((c) => c.getBoundingClientRect().width);
-    if (heroCanvasW < 180) {
-      throw new Error(`Expected larger desktop hero preview (>=180px), got ${heroCanvasW}px`);
+    const heroStats = await pDesk.evaluate(() => {
+      const c = document.querySelector(".hero-pedestal canvas");
+      const showcase = document.querySelector(".hero-showcase");
+      const dock = document.querySelector(".hero-stats-dock");
+      return {
+        w: c ? c.getBoundingClientRect().width : 0,
+        bg: showcase ? getComputedStyle(showcase).backgroundColor : "",
+        hasDock: Boolean(dock),
+      };
+    });
+    if (heroStats.w < 240 || !heroStats.hasDock) {
+      throw new Error(`Desktop hero check failed: ${JSON.stringify(heroStats)}`);
     }
     await pDesk.getByRole("button", { name: "Sonraki Kahraman" }).click();
     await pDesk.getByRole("button", { name: "Sonraki Kahraman" }).click();
@@ -93,10 +102,22 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pDesk.waitForTimeout(150);
     await pDesk.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_desktop_hero.png") });
 
-    // Step 2: Map Carousel
+    // Step 2: Live Map Preview Carousel
     await pDesk.getByRole("button", { name: /DEVAM/i }).click();
     await pDesk.getByText("2/2 ARENA & BOTLAR").waitFor();
     await assertNoOverflow(pDesk, "desktop-map");
+    const mapPreviewOk = await pDesk.evaluate(() => {
+      const c = document.querySelector("canvas.map-preview-canvas");
+      if (!c) return false;
+      const ctx = c.getContext("2d");
+      const data = ctx.getImageData(0, 0, Math.min(80, c.width), Math.min(80, c.height)).data;
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 8) sum += data[i] + data[i + 1] + data[i + 2];
+      return sum > 0;
+    });
+    if (!mapPreviewOk) {
+      throw new Error("Live MapPreviewCanvas did not render pixels");
+    }
     await pDesk.getByRole("button", { name: "Sonraki Harita" }).click();
     await pDesk.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_desktop_map.png") });
 
@@ -132,8 +153,8 @@ async function assertFullscreenCanvasDrawn(page, label) {
     await pMob.getByText("1/2 KAHRAMAN SEÇ").waitFor();
     await assertNoOverflow(pMob, "mobile-hero");
     const mobHeroCanvasW = await pMob.locator(".hero-pedestal canvas").evaluate((c) => c.getBoundingClientRect().width);
-    if (mobHeroCanvasW < 180) {
-      throw new Error(`Expected larger mobile hero preview (>=180px), got ${mobHeroCanvasW}px`);
+    if (mobHeroCanvasW < 200) {
+      throw new Error(`Expected larger mobile hero preview (>=200px), got ${mobHeroCanvasW}px`);
     }
     await pMob.getByRole("button", { name: "Sonraki Kahraman" }).click();
     await pMob.waitForTimeout(150);

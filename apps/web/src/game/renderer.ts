@@ -113,11 +113,18 @@ export class GameRenderer {
 
     const tileset = atlas.tiles[state.mapId];
 
-    // 1. Floor layer
+    // 1. Floor layer + subtle 3D cast drop shadows south of solid tiles
     for (let y = 0; y < state.height; y++) {
       for (let x = 0; x < state.width; x++) {
         const floorImg = (x + y) % 2 === 0 ? tileset.floorA : tileset.floorB;
         ctx.drawImage(floorImg, x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        if (y > 0) {
+          const above = state.tiles[(y - 1) * state.width + x];
+          if (above === TileType.Wall || above === TileType.Destructible || above === TileType.SuddenDeath) {
+            ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+            ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, 10);
+          }
+        }
       }
     }
 

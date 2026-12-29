@@ -114,7 +114,11 @@ export class LocalMatchRunner {
 
       if (this.state.phase === "finished" && !this.finishNotified) {
         this.finishNotified = true;
-        sound.victory();
+        if (this.state.winnerId === this.localPlayerId) {
+          sound.victory();
+        } else {
+          sound.defeat();
+        }
         this.callbacks.onHudUpdate(this.state, null);
         this.callbacks.onMatchEnd(this.state);
       }
@@ -136,6 +140,7 @@ export class LocalMatchRunner {
   }
 
   private getSpectatingName(): string | null {
+    if (this.state.endOnHumanDeath || this.state.phase !== "playing") return null;
     const local = this.state.players.find((p) => p.id === this.localPlayerId);
     if (local?.alive) return null;
     const living = this.state.players.filter((p) => p.alive);

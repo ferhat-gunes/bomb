@@ -678,6 +678,10 @@ export function computeScoreboard(state: GameState): ScoreEntry[] {
   });
 
   entries.sort((a, b) => {
+    if (state.winnerId !== null) {
+      if (a.playerId === state.winnerId) return -1;
+      if (b.playerId === state.winnerId) return 1;
+    }
     if (a.alive !== b.alive) return a.alive ? -1 : 1;
     if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
     return b.kills - a.kills;
@@ -723,14 +727,7 @@ export function stepGameState(
     }
     if (state.finishHoldMs <= 0) {
       const alivePlayers = state.players.filter((p) => p.alive);
-      if (alivePlayers.length === 1) {
-        state.winnerId = alivePlayers[0]!.id;
-      } else if (state.endOnHumanDeath && alivePlayers.length > 0) {
-        const preliminary = computeScoreboard(state);
-        state.winnerId = preliminary[0]?.playerId ?? alivePlayers[0]!.id;
-      } else {
-        state.winnerId = null;
-      }
+      state.winnerId = alivePlayers.length === 1 ? alivePlayers[0]!.id : null;
       state.scoreboard = computeScoreboard(state);
       state.phase = "finished";
     }

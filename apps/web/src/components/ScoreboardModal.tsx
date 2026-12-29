@@ -3,36 +3,60 @@ import { SpritePreview } from "./SpritePreview.js";
 
 interface ScoreboardModalProps {
   state: GameState;
+  localPlayerId: string;
   onRematch: () => void;
   onMainMenu: () => void;
   rematchLabel?: string;
 }
 
-export function ScoreboardModal({ state, onRematch, onMainMenu, rematchLabel = "TEKRAR" }: ScoreboardModalProps) {
+export function ScoreboardModal({
+  state,
+  localPlayerId,
+  onRematch,
+  onMainMenu,
+  rematchLabel = "TEKRAR OYNA",
+}: ScoreboardModalProps) {
+  const localPlayer = state.players.find((p) => p.id === localPlayerId);
   const winner = state.players.find((p) => p.id === state.winnerId);
+  const isBotDefeat = Boolean(
+    state.endOnHumanDeath && localPlayer && !localPlayer.alive && state.players.some((p) => p.alive)
+  );
+  const isLocalWin = Boolean(winner && winner.id === localPlayerId);
 
   return (
     <div className="modal-backdrop">
       <div className="modal-card">
-        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          {winner ? (
+        <div className="modal-hero-top">
+          {isBotDefeat && localPlayer ? (
             <>
-              <SpritePreview characterId={winner.characterId} mode="victory" size={76} />
-              <div>
-                <div style={{ fontSize: "0.8rem", color: "#fde047", fontWeight: 800, letterSpacing: "0.08em" }}>
-                  MAÇIN GALİBİ
-                </div>
-                <h2 style={{ margin: "2px 0", fontSize: "1.5rem" }}>{winner.name}</h2>
-                <div style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
-                  {winner.kills} Eleme • {winner.blocksDestroyed} Blok Kırma
-                </div>
+              <SpritePreview characterId={localPlayer.characterId} mode="defeat" size={104} />
+              <div className="pixel-title" style={{ fontSize: "1.15rem", color: "#ef4444" }}>
+                KAYBETTİN!
               </div>
+              <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>Botlara elendin</div>
+            </>
+          ) : winner ? (
+            <>
+              <SpritePreview characterId={winner.characterId} mode="victory" size={104} />
+              <div
+                className="pixel-title"
+                style={{ fontSize: "0.78rem", color: isLocalWin ? "#10b981" : "#fde047", letterSpacing: "0.08em" }}
+              >
+                {isLocalWin ? "KAZANDIN!" : "MAÇIN GALİBİ"}
+              </div>
+              <h2 className="pixel-title" style={{ margin: "2px 0", fontSize: "1.15rem", color: "#f8fafc" }}>
+                {winner.name.toUpperCase()}
+              </h2>
             </>
           ) : (
-            <div>
-              <div style={{ fontSize: "0.8rem", color: "var(--cyan)", fontWeight: 800 }}>MAÇ SONA ERDİ</div>
-              <h2 style={{ margin: "2px 0" }}>Berabere!</h2>
-            </div>
+            <>
+              <div className="pixel-title" style={{ fontSize: "0.78rem", color: "var(--cyan)" }}>
+                MAÇ SONA ERDİ
+              </div>
+              <h2 className="pixel-title" style={{ margin: "4px 0", fontSize: "1.15rem" }}>
+                BERABERE!
+              </h2>
+            </>
           )}
         </div>
 
@@ -42,7 +66,6 @@ export function ScoreboardModal({ state, onRematch, onMainMenu, rematchLabel = "
               <th>#</th>
               <th>Oyuncu</th>
               <th>Eleme</th>
-              <th>Blok</th>
               <th>Süre</th>
               <th>Puan</th>
             </tr>
@@ -50,14 +73,15 @@ export function ScoreboardModal({ state, onRematch, onMainMenu, rematchLabel = "
           <tbody>
             {state.scoreboard.map((row) => (
               <tr key={row.playerId}>
-                <td style={{ fontWeight: 800, color: row.rank === 1 ? "#fde047" : "var(--muted)" }}>{row.rank}</td>
+                <td style={{ fontWeight: 800, color: row.rank === 1 && winner ? "#fde047" : "var(--muted)" }}>
+                  {row.rank}
+                </td>
                 <td>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700 }}>
                     <span
                       style={{
                         width: 8,
                         height: 8,
-                        borderRadius: "50%",
                         background: row.ringColor,
                         display: "inline-block",
                       }}
@@ -66,7 +90,6 @@ export function ScoreboardModal({ state, onRematch, onMainMenu, rematchLabel = "
                   </span>
                 </td>
                 <td>{row.kills}</td>
-                <td>{row.blocksDestroyed}</td>
                 <td>{row.survivedSec} sn</td>
                 <td style={{ fontWeight: 800, color: "#fb923c" }}>{row.totalScore}</td>
               </tr>
@@ -74,12 +97,12 @@ export function ScoreboardModal({ state, onRematch, onMainMenu, rematchLabel = "
           </tbody>
         </table>
 
-        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
-          <button className="btn btn-ghost" onClick={onMainMenu}>
-            Ana Menüye Dön
-          </button>
-          <button className="btn btn-primary" onClick={onRematch}>
+        <div className="modal-actions-stack">
+          <button className="btn btn-primary btn-xl" style={{ width: "100%" }} onClick={onRematch}>
             {rematchLabel}
+          </button>
+          <button className="btn btn-ghost" style={{ width: "100%" }} onClick={onMainMenu}>
+            Ana Menüye Dön
           </button>
         </div>
       </div>

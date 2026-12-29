@@ -323,12 +323,12 @@ describe("BOMB Core Mechanics", () => {
     expect(human.alive).toBe(false);
     expect(state.phase).toBe("finishing");
 
-    // Advance through finishHoldMs -> finished with a bot winner
+    // Advance through finishHoldMs -> finished with NO fake winner when 2 bots survive
     for (let i = 0; i < 80; i++) {
       stepGameState(state, {}, FIXED_DT);
     }
     expect(state.phase).toBe("finished");
-    expect(state.winnerId).toBeTruthy();
+    expect(state.winnerId).toBeNull();
   });
 
   it("supports late-turn corner assist when player slightly overshoots into pillar row", () => {
@@ -412,5 +412,37 @@ describe("BOMB Core Mechanics", () => {
     const mem = createBotMemory();
     const input = computeBotInput(state, "bot1", mem);
     expect(Math.abs(input.moveX) + Math.abs(input.moveY)).toBeGreaterThan(0);
+  });
+
+  it("connects all 4 spawn corners on all 3 distinct map layouts", () => {
+    for (const mapId of ["classic", "castle", "volcanic"] as const) {
+      const m = generateMap(mapId, 42);
+      const corners = getSpawnCorners(m.width, m.height);
+      const start = corners[0]!;
+      const visited = new Uint8Array(m.width * m.height);
+      const queue: Array<{ tx: number; ty: number }> = [start];
+      visited[tileIndex(start.tx, start.ty, m.width)] = 1;
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const) {
+          const nx = cur.tx + dx;
+          const ny = cur.ty + dy;
+          if (nx < 0 || ny < 0 || nx >= m.width || ny >= m.height) continue;
+          const idx = tileIndex(nx, ny, m.width);
+          if (visited[idx]) continue;
+          if (m.tiles[idx] === TileType.Wall) continue;
+          visited[idx] = 1;
+          queue.push({ tx: nx, ty: ny });
+        }
+      }
+      for (const c of corners) {
+        expect(visited[tileIndex(c.tx, c.ty, m.width)]).toBe(1);
+      }
+    }
   });
 });
