@@ -55,14 +55,14 @@ export class GameRenderer {
     const worldW = state.width * TILE_SIZE;
     const worldH = state.height * TILE_SIZE;
 
-    // Fit scale: keep crisp zoom >= 1 on desktop, adapt cleanly on mobile
-    const scaleX = viewW / worldW;
-    const scaleY = viewH / worldH;
-    const minFitScale = Math.min(scaleX, scaleY);
-    const isSmallMap = state.mapId === "classic";
-    const zoom = isSmallMap
-      ? Math.max(0.55, Math.min(1.35, minFitScale))
-      : Math.max(0.82, Math.min(1.25, Math.max(minFitScale, viewW < 640 ? 0.72 : 0.95)));
+    // Close-up fullscreen camera: keep tiles large & crisp (~10-12 tiles across desktop, ~6 tiles mobile)
+    const targetZoom =
+      viewW >= 820
+        ? Math.max(1.35, Math.min(2.0, viewW / (11.5 * TILE_SIZE)))
+        : Math.max(1.0, Math.min(1.45, viewW / (6.0 * TILE_SIZE)));
+    // Ensure we don't zoom out past the map if the screen is tall, while keeping close-up feel
+    const minCoverZoom = Math.min(viewW / worldW, viewH / worldH);
+    const zoom = Math.max(targetZoom, minCoverZoom);
 
     const visibleW = viewW / zoom;
     const visibleH = viewH / zoom;
@@ -131,10 +131,15 @@ export class GameRenderer {
       ctx.strokeRect(w.tx * TILE_SIZE + 4, w.ty * TILE_SIZE + 4, TILE_SIZE - 8, TILE_SIZE - 8);
     }
 
-    // 3. Powerups (gentle bob)
+    // 3. Powerups (gentle bob + glowing halo so dropped items stand out)
     for (const pu of state.powerups) {
       const bob = Math.round(Math.sin(this.timeMs * 0.006 + pu.tx) * 3);
       const col = POWERUP_COL[pu.type];
+      const cx = pu.tx * TILE_SIZE + TILE_SIZE / 2;
+      const cy = pu.ty * TILE_SIZE + TILE_SIZE / 2 + 4;
+      const glowAlpha = 0.25 + 0.15 * Math.sin(this.timeMs * 0.008 + pu.ty);
+      ctx.fillStyle = `rgba(250, 204, 21, ${glowAlpha.toFixed(2)})`;
+      ctx.fillRect(cx - 24, cy - 22, 48, 44);
       ctx.drawImage(
         atlas.powerups,
         col * 64,
@@ -220,6 +225,22 @@ export class GameRenderer {
       this.drawAsepriteAt(ctx, fx.sheet, fx.elapsedMs, fx.wx, fx.wy, fx.scale);
     }
 
+    // 8. Floating pixel popups
+    for (const ft of vfx.floatingTexts) {
+      const t = Math.min(1, ft.elapsedMs / ft.durationMs);
+      const fy = Math.round(ft.wy - t * 28);
+      ctx.save();
+      ctx.globalAlpha = t > 0.7 ? Math.max(0, 1 - (t - 0.7) / 0.3) : 1;
+      ctx.font = 'bold 11px "Press Start 2P", monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#000000";
+      ctx.fillText(ft.text, Math.round(ft.wx) + 2, fy + 2);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, Math.round(ft.wx), fy);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -267,23 +288,37 @@ export class GameRenderer {
       this.drawAsepriteAt(ctx, atlas.fx.shieldLoop, this.timeMs, cx, footY - 26, 0.85, true);
     }
 
-    // Username pill tag above head
+    // Username pixel pill + HP hearts above head
     ctx.save();
-    ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
-    const label = p.isBot ? `${p.name} [BOT]` : p.name;
+    ctx.font = 'bold 10px "Silkscreen", monospace';
+    const label = p.isBot ? `${p.name} [B]` : p.name;
     const tw = ctx.measureText(label).width;
-    const pw = tw + 10;
+    const pw = Math.max(tw + 10, p.maxHp * 10 + 6);
     const px = Math.round(cx - pw / 2);
-    const py = Math.round(footY - 68);
-    ctx.fillStyle = isLocal ? "rgba(15, 23, 42, 0.88)" : "rgba(15, 23, 42, 0.72)";
-    ctx.fillRect(px, py, pw, 16);
+    const py = Math.round(footY - 74);
+    ctx.fillStyle = isLocal ? "rgba(8, 12, 23, 0.9)" : "rgba(8, 12, 23, 0.75)";
+    ctx.fillRect(px, py, pw, 14);
     ctx.strokeStyle = p.ringColor;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(px, py, pw, 16);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(px, py, pw, 14);
     ctx.fillStyle = "#F8FAFC";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, cx, py + 8);
+    ctx.fillText(label, cx, py + 7);
+
+    // Tiny pixel heart pips under name tag
+    const heartW = 7;
+    const gap = 3;
+    const totalHW = p.maxHp * heartW + (p.maxHp - 1) * gap;
+    const hx0 = Math.round(cx - totalHW / 2);
+    const hy = py + 16;
+    for (let i = 0; i < p.maxHp; i++) {
+      const filled = i < p.hp;
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(hx0 + i * (heartW + gap) - 1, hy - 1, heartW + 2, 6);
+      ctx.fillStyle = filled ? "#EF4444" : "#334155";
+      ctx.fillRect(hx0 + i * (heartW + gap), hy, heartW, 4);
+    }
     ctx.restore();
   }
 

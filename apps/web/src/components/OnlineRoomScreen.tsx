@@ -44,15 +44,17 @@ export function OnlineRoomScreen({
               onLeave();
             }}
           >
-            ← Lobilerden Çık
+            ← ÇIK
           </button>
           <div style={{ textAlign: "center" }}>
-            <h2 style={{ margin: 0 }}>Lobi #{roomId}</h2>
-            <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
-              {room ? `${room.players.length}/4 Oyuncu` : "Bağlanıyor..."}
+            <h2 className="pixel-title" style={{ margin: 0, fontSize: "0.95rem", color: "var(--gold)" }}>
+              LOBİ #{roomId}
+            </h2>
+            <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: 4 }}>
+              {room ? `${room.players.length}/4 OYUNCU` : "BAĞLANIYOR..."}
             </div>
           </div>
-          <div style={{ width: 110 }} />
+          <div style={{ width: 80 }} />
         </div>
 
         {error && (
@@ -237,7 +239,7 @@ export function OnlineRoomScreen({
                   </span>
                 )}
                 <button className="btn btn-primary" disabled={!canStart} onClick={onStartMatch}>
-                  Oyunu Başlat!
+                  BAŞLA!
                 </button>
               </div>
             ) : (
@@ -248,7 +250,7 @@ export function OnlineRoomScreen({
                   onSetReady(!me?.ready);
                 }}
               >
-                {me?.ready ? "Hazırım ✓ (İptal Et)" : "Hazır Ol!"}
+                {me?.ready ? "HAZIR ✓" : "HAZIR OL"}
               </button>
             )}
           </div>

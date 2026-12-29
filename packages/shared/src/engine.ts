@@ -1,11 +1,14 @@
 import {
   BASE_PLAYER_SPEED_TILES,
+  BOMB_COLLISION_RADIUS,
   BOMB_FUSE_MS,
   CORNER_SLIDE_THRESHOLD,
   COUNTDOWN_DURATION_MS,
+  DAMAGE_IFRAMES_MS,
   EXPLOSION_DURATION_MS,
   INITIAL_FIRE_RANGE,
   INITIAL_MAX_BOMBS,
+  INITIAL_PLAYER_HP,
   KICK_SPEED_TILES_PER_SEC,
   MATCH_DURATION_MS,
   MATCH_FINISH_HOLD_MS,
@@ -25,6 +28,7 @@ import {
   SUDDEN_DEATH_START_MS,
   SUDDEN_DEATH_STEP_MS,
   SUDDEN_DEATH_TELEGRAPH_MS,
+  TICK_RATE,
 } from "./constants.js";
 import { buildSpiralOrder, generateMap, getSpawnCorners, inBounds, mulberry32, tileIndex } from "./maps.js";
 import {
@@ -78,6 +82,8 @@ export function createMatchState(opts: CreateMatchOptions): GameState {
       dir: idx >= 2 ? "N" : "S",
       moving: false,
       alive: true,
+      hp: INITIAL_PLAYER_HP,
+      maxHp: INITIAL_PLAYER_HP,
       maxBombs: INITIAL_MAX_BOMBS,
       activeBombs: 0,
       fireRange: INITIAL_FIRE_RANGE,
@@ -167,6 +173,8 @@ function isCellBlockedForPlayer(
   return { blocked: false };
 }
 
+const BOMB_SOLID_DIST = PLAYER_HITBOX_RADIUS + BOMB_COLLISION_RADIUS;
+
 function canStandAt(state: GameState, x: number, y: number, player: PlayerState): boolean {
   const r = PLAYER_HITBOX_RADIUS;
   const minTx = Math.floor(x - r);
@@ -176,10 +184,16 @@ function canStandAt(state: GameState, x: number, y: number, player: PlayerState)
 
   for (let ty = minTy; ty <= maxTy; ty++) {
     for (let tx = minTx; tx <= maxTx; tx++) {
-      const check = isCellBlockedForPlayer(state, tx, ty, player);
-      if (check.blocked && playerOverlapsTile(x, y, tx, ty, r)) {
+      if (isSolidTile(getTile(state, tx, ty)) && playerOverlapsTile(x, y, tx, ty, r)) {
         return false;
       }
+    }
+  }
+
+  for (const b of state.bombs) {
+    if (b.passThroughIds.includes(player.id)) continue;
+    if (Math.hypot(x - b.x, y - b.y) < BOMB_SOLID_DIST) {
+      return false;
     }
   }
   return true;
@@ -370,12 +384,14 @@ function detonateBombs(state: GameState, initialBombIds: string[], isChainStart 
 
           const drop = rollPowerup(state.seed, tx, ty);
           if (drop) {
+            const immuneTicks = Math.ceil((EXPLOSION_DURATION_MS / 1000) * TICK_RATE) + 8;
             state.powerups.push({
               id: `pu_${state.tick}_${tx}_${ty}`,
               tx,
               ty,
               type: drop,
               spawnedTick: state.tick,
+              immuneUntilTick: state.tick + immuneTicks,
             });
           }
           break;
@@ -396,11 +412,11 @@ function detonateBombs(state: GameState, initialBombIds: string[], isChainStart 
 
 function updateSlidingBombs(state: GameState, dt: number): void {
   for (const bomb of state.bombs) {
-    // Update passThroughIds: remove players who no longer overlap this bomb
+    // Update passThroughIds: remove players once they clear the bomb's circle radius
     if (bomb.passThroughIds.length > 0) {
       bomb.passThroughIds = bomb.passThroughIds.filter((pid) => {
         const p = state.players.find((pl) => pl.id === pid && pl.alive);
-        return p ? playerOverlapsTile(p.x, p.y, bomb.tx, bomb.ty, PLAYER_HITBOX_RADIUS) : false;
+        return p ? Math.hypot(p.x - bomb.x, p.y - bomb.y) < BOMB_SOLID_DIST : false;
       });
     }
 
@@ -481,6 +497,7 @@ function updateSuddenDeath(state: GameState, dtMs: number): void {
       for (const p of state.players) {
         if (!p.alive) continue;
         if (Math.floor(p.x) === w.tx && Math.floor(p.y) === w.ty) {
+          p.hp = 0;
           p.alive = false;
           state.events.push({ type: "player_eliminated", tx: w.tx, ty: w.ty, playerId: p.id, killerId: null });
         }
@@ -607,7 +624,7 @@ export function stepGameState(
         const ty = Math.floor(player.y);
         if (!isSolidTile(getTile(state, tx, ty)) && !bombAtTile(state, tx, ty)) {
           const overlappingIds = state.players
-            .filter((p) => p.alive && playerOverlapsTile(p.x, p.y, tx, ty, PLAYER_HITBOX_RADIUS))
+            .filter((p) => p.alive && Math.hypot(p.x - (tx + 0.5), p.y - (ty + 0.5)) < 0.48)
             .map((p) => p.id);
 
           state.bombs.push({
@@ -661,9 +678,9 @@ export function stepGameState(
     }
   }
 
-  // Burn exposed powerups (ignore newly spawned on this exact tick)
+  // Burn exposed powerups (ignore powerups still immune from the explosion that uncovered them)
   state.powerups = state.powerups.filter((pu) => {
-    if (pu.spawnedTick === state.tick) return true;
+    if (state.tick <= pu.immuneUntilTick) return true;
     return !state.flames.some((f) => f.tx === pu.tx && f.ty === pu.ty);
   });
 
@@ -681,14 +698,20 @@ export function stepGameState(
         player.invulnMs = SHIELD_IFRAMES_MS;
         state.events.push({ type: "shield_break", tx: ptx, ty: pty, playerId: player.id });
       } else {
-        player.alive = false;
-        player.moving = false;
-        const killerId = hitFlame.ownerId !== player.id ? hitFlame.ownerId : null;
-        if (killerId) {
-          const killer = state.players.find((p) => p.id === killerId);
-          if (killer) killer.kills++;
+        player.hp = Math.max(0, player.hp - 1);
+        if (player.hp > 0) {
+          player.invulnMs = DAMAGE_IFRAMES_MS;
+          state.events.push({ type: "player_damaged", tx: ptx, ty: pty, playerId: player.id, hpLeft: player.hp });
+        } else {
+          player.alive = false;
+          player.moving = false;
+          const killerId = hitFlame.ownerId !== player.id ? hitFlame.ownerId : null;
+          if (killerId) {
+            const killer = state.players.find((p) => p.id === killerId);
+            if (killer) killer.kills++;
+          }
+          state.events.push({ type: "player_eliminated", tx: ptx, ty: pty, playerId: player.id, killerId });
         }
-        state.events.push({ type: "player_eliminated", tx: ptx, ty: pty, playerId: player.id, killerId });
       }
     }
   }

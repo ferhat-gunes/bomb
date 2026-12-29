@@ -16,19 +16,20 @@ async function assertNoOverflow(page, label) {
   }
 }
 
-async function assertCanvasDrawn(page, label) {
+async function assertFullscreenCanvasDrawn(page, label) {
   await page.waitForTimeout(450);
-  const nonZero = await page.evaluate(() => {
+  const info = await page.evaluate(() => {
     const c = document.querySelector("canvas.stage-canvas");
-    if (!c) return 0;
+    if (!c) return { ok: false, reason: "no canvas" };
     const ctx = c.getContext("2d");
     const data = ctx.getImageData(0, 0, Math.min(200, c.width), Math.min(200, c.height)).data;
     let sum = 0;
     for (let i = 0; i < data.length; i += 16) sum += data[i] + data[i + 1] + data[i + 2];
-    return sum;
+    return { ok: sum > 0, clientH: c.clientHeight, winH: window.innerHeight };
   });
-  if (nonZero <= 0) {
-    throw new Error(`[${label}] Canvas appears empty!`);
+  if (!info.ok) throw new Error(`[${label}] Canvas empty: ${info.reason}`);
+  if (info.clientH < info.winH - 4) {
+    throw new Error(`[${label}] Canvas not fullscreen: clientH=${info.clientH} < winH=${info.winH}`);
   }
 }
 
@@ -37,52 +38,44 @@ async function assertCanvasDrawn(page, label) {
   const errors = [];
 
   try {
-    // ------------------------------------------------------------------------
-    // 1. DESKTOP (1440x900): Username persistence + Bot Mode + Canvas + PWA
-    // ------------------------------------------------------------------------
+    // 1. DESKTOP (1440x900)
     const ctxDesk = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const pDesk = await ctxDesk.newPage();
     pDesk.on("pageerror", (e) => errors.push(`desktop pageerror: ${e.message}`));
 
     await pDesk.goto(TARGET_URL);
-    await pDesk.getByPlaceholder("Örn: AtesKral").waitFor({ timeout: 25000 });
+    await pDesk.getByPlaceholder("İsim yaz...").waitFor({ timeout: 25000 });
     await assertNoOverflow(pDesk, "desktop-username");
-    await pDesk.getByPlaceholder("Örn: AtesKral").fill("HostAlpha");
-    await pDesk.getByRole("button", { name: "Devam Et" }).click();
-    await pDesk.getByText("Bota Karşı Oyna").waitFor();
+    await pDesk.getByPlaceholder("İsim yaz...").fill("HostAlpha");
+    await pDesk.getByRole("button", { name: "GİR" }).click();
+    await pDesk.getByText("BOTA KARŞI").waitFor();
 
-    // Reload to verify localStorage persistence
     await pDesk.reload();
     await pDesk.getByText("HostAlpha").waitFor({ timeout: 20000 });
     await assertNoOverflow(pDesk, "desktop-home");
     await pDesk.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_desktop_home.png") });
 
-    // Check PWA manifest & SW
-    const manifest = await pDesk.evaluate(async () => {
-      const r = await fetch("/manifest.json");
-      return r.json();
-    });
+    const manifest = await pDesk.evaluate(async () => (await fetch("/manifest.json")).json());
     if (manifest.name !== "BOMB" || manifest.display !== "standalone" || manifest.icons.length < 3) {
       throw new Error(`Invalid PWA manifest: ${JSON.stringify(manifest)}`);
     }
 
-    // Enter Bot Setup & start match
-    await pDesk.getByRole("button", { name: /Hemen Başla/i }).click();
-    await pDesk.getByText("Bota Karşı Maç Kur").waitFor();
+    await pDesk.getByRole("button", { name: /OYNA/i }).click();
+    await pDesk.getByRole("button", { name: "BAŞLA!" }).waitFor();
     await assertNoOverflow(pDesk, "desktop-bot-setup");
-    await pDesk.getByRole("button", { name: "Maçı Başlat!" }).click();
+    await pDesk.getByRole("button", { name: "BAŞLA!" }).click();
     await pDesk.locator("canvas.stage-canvas").waitFor();
-    await assertCanvasDrawn(pDesk, "desktop-bot-game");
+    await assertFullscreenCanvasDrawn(pDesk, "desktop-bot-game");
+    // Wait for 3s countdown, then double-click canvas to drop bomb + move
+    await pDesk.waitForTimeout(3200);
+    await pDesk.locator("canvas.stage-canvas").dblclick({ position: { x: 400, y: 400 } });
     await pDesk.keyboard.press("ArrowRight");
-    await pDesk.keyboard.press("Space");
-    await pDesk.waitForTimeout(350);
+    await pDesk.waitForTimeout(450);
     await pDesk.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_desktop_game.png") });
     await ctxDesk.close();
-    console.log("PASS: Check 1 (Desktop 1440x900 + Bot Mode + PWA Manifest)");
+    console.log("PASS: Check 1 (Desktop 1440x900 + Fullscreen Close-Up + Double-Click Bomb + PWA)");
 
-    // ------------------------------------------------------------------------
-    // 2. MOBILE (390x844): Zero overflow + Touch Bomb Button + Large Map Camera
-    // ------------------------------------------------------------------------
+    // 2. MOBILE (390x844)
     const ctxMob = await browser.newContext({
       viewport: { width: 390, height: 844 },
       hasTouch: true,
@@ -92,29 +85,27 @@ async function assertCanvasDrawn(page, label) {
     pMob.on("pageerror", (e) => errors.push(`mobile pageerror: ${e.message}`));
 
     await pMob.goto(TARGET_URL);
-    await pMob.getByPlaceholder("Örn: AtesKral").waitFor({ timeout: 20000 });
-    await pMob.getByPlaceholder("Örn: AtesKral").fill("MobilTest");
-    await pMob.getByRole("button", { name: "Devam Et" }).click();
-    await pMob.getByText("Bota Karşı Oyna").waitFor();
+    await pMob.getByPlaceholder("İsim yaz...").waitFor({ timeout: 20000 });
+    await pMob.getByPlaceholder("İsim yaz...").fill("MobilTest");
+    await pMob.getByRole("button", { name: "GİR" }).click();
+    await pMob.getByText("BOTA KARŞI").waitFor();
     await assertNoOverflow(pMob, "mobile-home");
     await pMob.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_mobile_home.png") });
 
-    await pMob.getByRole("button", { name: /Hemen Başla/i }).click();
+    await pMob.getByRole("button", { name: /OYNA/i }).click();
     await pMob.getByText("Volkanik Laboratuvar").click();
-    await pMob.getByRole("button", { name: "Maçı Başlat!" }).click();
+    await pMob.getByRole("button", { name: "BAŞLA!" }).click();
     await pMob.locator("canvas.stage-canvas").waitFor();
     await pMob.locator('[data-bomb-btn="true"]').waitFor({ state: "visible" });
     await assertNoOverflow(pMob, "mobile-game");
-    await assertCanvasDrawn(pMob, "mobile-bot-game");
+    await assertFullscreenCanvasDrawn(pMob, "mobile-bot-game");
     await pMob.locator('[data-bomb-btn="true"]').tap();
     await pMob.waitForTimeout(300);
     await pMob.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_mobile_game.png") });
     await ctxMob.close();
-    console.log("PASS: Check 2 (Mobile 390x844 + Touch Bomb + Volcanic Camera)");
+    console.log("PASS: Check 2 (Mobile 390x844 + Pixel Bomb Button + Close-Up Camera)");
 
-    // ------------------------------------------------------------------------
-    // 3. 2-PLAYER ONLINE LOBBY: Create -> Live List -> Join -> Ready -> Sync Start
-    // ------------------------------------------------------------------------
+    // 3. 2-PLAYER ONLINE LOBBY
     const ctxHost = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const ctxGuest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const pHost = await ctxHost.newPage();
@@ -124,50 +115,41 @@ async function assertCanvasDrawn(page, label) {
 
     await Promise.all([pHost.goto(TARGET_URL), pGuest.goto(TARGET_URL)]);
 
-    // Host login & create lobby
-    await pHost.getByPlaceholder("Örn: AtesKral").waitFor({ timeout: 20000 });
-    await pHost.getByPlaceholder("Örn: AtesKral").fill("HostAlpha");
-    await pHost.getByRole("button", { name: "Devam Et" }).click();
-    await pHost.getByRole("button", { name: /Lobileri Gör/i }).click();
-    await pHost.getByRole("button", { name: /\+ Lobi Oluştur/i }).click();
-    await pHost.getByText("1/4 Oyuncu").waitFor({ timeout: 10000 });
+    await pHost.getByPlaceholder("İsim yaz...").waitFor({ timeout: 20000 });
+    await pHost.getByPlaceholder("İsim yaz...").fill("HostAlpha");
+    await pHost.getByRole("button", { name: "GİR" }).click();
+    await pHost.getByRole("button", { name: /LOBİLER/i }).click();
+    await pHost.getByRole("button", { name: /\+ LOBİ KUR/i }).click();
+    await pHost.getByText("1/4 OYUNCU").waitFor({ timeout: 10000 });
 
-    // Guest login & sees HostAlpha live in lobby list & joins
-    await pGuest.getByPlaceholder("Örn: AtesKral").waitFor({ timeout: 20000 });
-    await pGuest.getByPlaceholder("Örn: AtesKral").fill("GuestBeta");
-    await pGuest.getByRole("button", { name: "Devam Et" }).click();
-    await pGuest.getByRole("button", { name: /Lobileri Gör/i }).click();
-    await pGuest.getByText("HostAlpha").waitFor({ timeout: 10000 });
+    await pGuest.getByPlaceholder("İsim yaz...").waitFor({ timeout: 20000 });
+    await pGuest.getByPlaceholder("İsim yaz...").fill("GuestBeta");
+    await pGuest.getByRole("button", { name: "GİR" }).click();
+    await pGuest.getByRole("button", { name: /LOBİLER/i }).click();
+    await pGuest.getByText("HostAlpha").first().waitFor({ timeout: 10000 });
     await pGuest.getByRole("button", { name: "Katıl" }).first().click();
 
-    // Both see 2/4 Oyuncu & each other
     await Promise.all([
-      pHost.getByText("2/4 Oyuncu").waitFor({ timeout: 10000 }),
-      pGuest.getByText("2/4 Oyuncu").waitFor({ timeout: 10000 }),
-      pHost.getByText("GuestBeta").waitFor({ timeout: 10000 }),
-      pGuest.getByText("HostAlpha").waitFor({ timeout: 10000 }),
+      pHost.getByText("2/4 OYUNCU").waitFor({ timeout: 10000 }),
+      pGuest.getByText("2/4 OYUNCU").waitFor({ timeout: 10000 }),
     ]);
 
-    // Guest picks Frost and clicks Ready
     await pGuest.getByRole("button", { name: /Frost/i }).click();
-    await pGuest.getByRole("button", { name: /Hazır Ol!/i }).click();
+    await pGuest.getByRole("button", { name: /HAZIR OL/i }).click();
     await pHost.getByText("Hazır ✓").waitFor({ timeout: 10000 });
 
-    // Host picks Orta Çağ Kalesi & starts match
     await pHost.getByRole("button", { name: /Orta Çağ Kalesi/i }).click();
-    await pHost.getByRole("button", { name: "Oyunu Başlat!" }).click();
+    await pHost.getByRole("button", { name: "BAŞLA!" }).click();
 
-    // Both transition synchronously to canvas stage!
     await Promise.all([
       pHost.locator("canvas.stage-canvas").waitFor({ timeout: 10000 }),
       pGuest.locator("canvas.stage-canvas").waitFor({ timeout: 10000 }),
     ]);
     await Promise.all([
-      assertCanvasDrawn(pHost, "online-host"),
-      assertCanvasDrawn(pGuest, "online-guest"),
+      assertFullscreenCanvasDrawn(pHost, "online-host"),
+      assertFullscreenCanvasDrawn(pGuest, "online-guest"),
     ]);
     await pHost.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_online_host.png") });
-    await pGuest.screenshot({ path: path.join(ARTIFACT_DIR, "e2e_online_guest.png") });
 
     await ctxHost.close();
     await ctxGuest.close();

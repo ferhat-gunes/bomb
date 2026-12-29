@@ -12,7 +12,7 @@ function injectBuiltAssetsIntoSw(): Plugin {
       const assetsDir = join(distDir, "assets");
       try {
         const builtFiles = readdirSync(assetsDir)
-          .filter((f) => f.endsWith(".js") || f.endsWith(".css"))
+          .filter((f) => f.endsWith(".js") || f.endsWith(".css") || f.endsWith(".woff2") || f.endsWith(".woff"))
           .map((f) => `/assets/${f}`);
         if (builtFiles.length === 0) return;
         const sw = readFileSync(swPath, "utf-8");

@@ -8,7 +8,7 @@ interface ScoreboardModalProps {
   rematchLabel?: string;
 }
 
-export function ScoreboardModal({ state, onRematch, onMainMenu, rematchLabel = "Tekrar Oyna" }: ScoreboardModalProps) {
+export function ScoreboardModal({ state, onRematch, onMainMenu, rematchLabel = "TEKRAR" }: ScoreboardModalProps) {
   const winner = state.players.find((p) => p.id === state.winnerId);
 
   return (

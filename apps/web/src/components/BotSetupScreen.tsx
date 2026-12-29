@@ -38,10 +38,12 @@ export function BotSetupScreen({ username, onBack, onStart }: BotSetupScreenProp
               onBack();
             }}
           >
-            ← Ana Menü
+            ← GERİ
           </button>
-          <h2 style={{ margin: 0 }}>Bota Karşı Maç Kur</h2>
-          <div style={{ width: 96 }} />
+          <h2 className="pixel-title" style={{ margin: 0, fontSize: "0.95rem", color: "var(--gold)" }}>
+            BOTA KARŞI
+          </h2>
+          <div style={{ width: 80 }} />
         </div>
 
         <div className="card" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -144,7 +146,7 @@ export function BotSetupScreen({ username, onBack, onStart }: BotSetupScreenProp
           </div>
 
           <button className="btn btn-primary" style={{ minWidth: 180, padding: "14px 24px" }} onClick={start}>
-            Maçı Başlat!
+            BAŞLA!
           </button>
         </div>
       </div>

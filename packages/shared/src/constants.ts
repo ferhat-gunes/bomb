@@ -13,6 +13,8 @@ export const MATCH_FINISH_HOLD_MS = 1200;
 export const BOMB_FUSE_MS = 2400;
 export const EXPLOSION_DURATION_MS = 520;
 export const SHIELD_IFRAMES_MS = 1200;
+export const DAMAGE_IFRAMES_MS = 1600;
+export const INITIAL_PLAYER_HP = 3;
 
 export const BASE_PLAYER_SPEED_TILES = 3.6;
 export const SPEED_STEP_TILES = 0.45;
@@ -24,10 +26,11 @@ export const INITIAL_FIRE_RANGE = 2;
 export const MAX_BOMBS = 8;
 export const MAX_RANGE = 8;
 
-export const PLAYER_HITBOX_RADIUS = 0.34;
+export const PLAYER_HITBOX_RADIUS = 0.32;
+export const BOMB_COLLISION_RADIUS = 0.30;
 export const CORNER_SLIDE_THRESHOLD = 0.42;
 
-export const POWERUP_DROP_CHANCE = 0.34;
+export const POWERUP_DROP_CHANCE = 0.55;
 export const POWERUP_WEIGHTS: ReadonlyArray<{ type: "bomb_up" | "fire_up" | "speed_up" | "kick" | "shield"; weight: number }> = [
   { type: "bomb_up", weight: 28 },
   { type: "fire_up", weight: 28 },

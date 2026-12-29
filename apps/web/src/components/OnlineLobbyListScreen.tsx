@@ -87,14 +87,16 @@ export function OnlineLobbyListScreen({ username, onBack, onEnterRoom }: OnlineL
               onBack();
             }}
           >
-            ← Ana Menü
+            ← GERİ
           </button>
           <div style={{ textAlign: "center" }}>
-            <h2 style={{ margin: 0 }}>Canlı Online Lobiler</h2>
-            <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>Oyuncu: {username}</div>
+            <h2 className="pixel-title" style={{ margin: 0, fontSize: "0.95rem", color: "var(--gold)" }}>
+              ONLINE LOBİLER
+            </h2>
+            <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: 4 }}>{username}</div>
           </div>
           <button className="btn btn-primary" disabled={creating} onClick={handleCreate}>
-            {creating ? "Açılıyor..." : "+ Lobi Oluştur"}
+            {creating ? "..." : "+ LOBİ KUR"}
           </button>
         </div>
 
@@ -108,12 +110,10 @@ export function OnlineLobbyListScreen({ username, onBack, onEnterRoom }: OnlineL
           {loading ? (
             <p style={{ margin: 0, color: "var(--muted)" }}>Lobiler yükleniyor...</p>
           ) : rooms.length === 0 ? (
-            <div style={{ textAlign: "center", padding: "24px 12px" }}>
-              <p style={{ margin: "0 0 12px", color: "var(--muted)" }}>
-                Şu an açık lobi yok. İlk lobiyi sen kur, diğer oyuncular anında görsün!
-              </p>
+            <div style={{ textAlign: "center", padding: "20px 12px" }}>
+              <p style={{ margin: "0 0 12px", color: "var(--muted)" }}>AÇIK LOBİ YOK</p>
               <button className="btn btn-primary" disabled={creating} onClick={handleCreate}>
-                + Yeni Lobi Oluştur
+                + LOBİ KUR
               </button>
             </div>
           ) : (

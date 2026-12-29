@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { GameState } from "@bomb/shared";
 import { JoystickVisual } from "../game/controls.js";
 
@@ -37,84 +38,26 @@ export function GameScreen({
   onCycleSpectate,
   onExit,
 }: GameScreenProps) {
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const local = hudState?.players.find((p) => p.id === localPlayerId);
   const countdownSec = hudState?.phase === "countdown" ? Math.ceil(hudState.countdownMs / 1000) : null;
 
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        setIsFullscreen(true);
+      } else {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+      }
+    } catch {
+      // ignore unsupported fullscreen
+    }
+  };
+
   return (
     <div className="game-shell">
-      <div className="hud-bar">
-        <div className="hud-players">
-          {hudState?.players.map((p) => (
-            <div
-              key={p.id}
-              className={`hud-chip ${p.alive ? "" : "dead"}`}
-              style={{ borderColor: p.id === localPlayerId ? p.ringColor : undefined }}
-            >
-              <span
-                className="pixelated"
-                style={{
-                  width: 22,
-                  height: 22,
-                  display: "inline-block",
-                  backgroundImage: `url(/assets/characters/${p.characterId}/idle.png)`,
-                  backgroundSize: "800% 400%",
-                  backgroundPosition: "0% 0%",
-                  borderRadius: 4,
-                  border: `1.5px solid ${p.ringColor}`,
-                  flexShrink: 0,
-                }}
-              />
-              <span style={{ fontWeight: 700 }}>{p.name}</span>
-              <span style={{ color: "#fde047", fontWeight: 800 }}>{p.kills}✦</span>
-            </div>
-          ))}
-        </div>
-
-        <div className={`hud-timer ${hudState?.suddenDeathActive ? "sudden" : ""}`}>
-          {hudState?.suddenDeathActive ? "⚠ " : ""}
-          {formatTime(hudState?.remainingMs ?? 180_000)}
-        </div>
-
-        <div className="hud-right">
-          {typeof pingMs === "number" && (
-            <span style={{ fontSize: "0.75rem", color: pingMs < 90 ? "var(--emerald)" : "var(--gold)", fontWeight: 700 }}>
-              {pingMs}ms
-            </span>
-          )}
-          <button className="btn btn-ghost" style={{ padding: "6px 10px" }} onClick={onToggleMute} title="Sesi Aç/Kapat">
-            {muted ? "🔇" : "🔊"}
-          </button>
-          <button className="btn btn-ghost" style={{ padding: "6px 10px" }} onClick={onExit}>
-            Çıkış
-          </button>
-        </div>
-      </div>
-
-      {local && (
-        <div className="powerup-strip">
-          <span className="pu-badge">
-            <span className="pixelated" style={{ width: 18, height: 18, display: "inline-block", backgroundImage: "url(/assets/props/powerups.png)", backgroundSize: "500% 100%", backgroundPosition: "0% 0%" }} />
-            Bomba: {local.maxBombs}
-          </span>
-          <span className="pu-badge">
-            <span className="pixelated" style={{ width: 18, height: 18, display: "inline-block", backgroundImage: "url(/assets/props/powerups.png)", backgroundSize: "500% 100%", backgroundPosition: "25% 0%" }} />
-            Menzil: {local.fireRange}
-          </span>
-          <span className="pu-badge">
-            <span className="pixelated" style={{ width: 18, height: 18, display: "inline-block", backgroundImage: "url(/assets/props/powerups.png)", backgroundSize: "500% 100%", backgroundPosition: "50% 0%" }} />
-            Hız: +{local.speedTier}
-          </span>
-          <span className="pu-badge" style={{ opacity: local.hasKick ? 1 : 0.45 }}>
-            <span className="pixelated" style={{ width: 18, height: 18, display: "inline-block", backgroundImage: "url(/assets/props/powerups.png)", backgroundSize: "500% 100%", backgroundPosition: "75% 0%" }} />
-            Tekme: {local.hasKick ? "Aktif" : "Yok"}
-          </span>
-          <span className="pu-badge" style={{ opacity: local.hasShield ? 1 : 0.45, borderColor: local.hasShield ? "#38BDF8" : undefined }}>
-            <span className="pixelated" style={{ width: 18, height: 18, display: "inline-block", backgroundImage: "url(/assets/props/powerups.png)", backgroundSize: "500% 100%", backgroundPosition: "100% 0%" }} />
-            Kalkan: {local.hasShield ? "Hazır" : "Yok"}
-          </span>
-        </div>
-      )}
-
       <div ref={stageRef} className="stage-wrap">
         <canvas ref={canvasRef} className="stage-canvas pixelated" />
 
@@ -123,13 +66,152 @@ export function GameScreen({
             <div className="countdown-text">{countdownSec}</div>
           </div>
         )}
-
-        {spectatingName && (
-          <button className="spectate-banner" onClick={onCycleSpectate}>
-            İzleniyor: {spectatingName} (Değiştirmek için dokun / Tab)
-          </button>
-        )}
       </div>
+
+      {/* Top-Left: Mini pixel avatars + HP hearts + kills */}
+      <div className="hud-corner-tl">
+        {hudState?.players.map((p) => (
+          <div
+            key={p.id}
+            className={`hud-chip ${p.alive ? "" : "dead"}`}
+            style={{ borderColor: p.id === localPlayerId ? p.ringColor : undefined }}
+          >
+            <span
+              className="pixelated"
+              style={{
+                width: 22,
+                height: 22,
+                display: "inline-block",
+                backgroundImage: `url(/assets/characters/${p.characterId}/idle.png)`,
+                backgroundSize: "800% 400%",
+                backgroundPosition: "0% 0%",
+                border: `1.5px solid ${p.ringColor}`,
+                flexShrink: 0,
+              }}
+            />
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontWeight: 700, fontSize: "0.7rem", lineHeight: 1 }}>
+                {p.name.slice(0, 8)} <strong style={{ color: "var(--gold)" }}>{p.kills}✦</strong>
+              </span>
+              <div className="hud-hearts">
+                {Array.from({ length: p.maxHp }).map((_, i) => (
+                  <span key={i} className={`hud-heart ${i < p.hp ? "full" : ""}`} />
+                ))}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Top-Center: Compact Pixel Timer */}
+      <div className="hud-corner-tc">
+        <div className={`hud-timer ${hudState?.suddenDeathActive ? "sudden" : ""}`}>
+          {formatTime(hudState?.remainingMs ?? 180_000)}
+        </div>
+      </div>
+
+      {/* Top-Right: Square Pixel Icon Controls */}
+      <div className="hud-corner-tr">
+        {typeof pingMs === "number" && (
+          <span
+            style={{
+              fontSize: "0.68rem",
+              padding: "4px 6px",
+              background: "rgba(8,12,23,0.85)",
+              border: "2px solid var(--border)",
+              color: pingMs < 90 ? "var(--emerald)" : "var(--gold)",
+            }}
+          >
+            {pingMs}ms
+          </span>
+        )}
+        <button className="hud-icon-btn" onClick={onToggleMute} title="Ses">
+          {muted ? "🔇" : "🔊"}
+        </button>
+        <button className="hud-icon-btn" onClick={() => void toggleFullscreen()} title="Tam Ekran">
+          {isFullscreen ? "❐" : "⛶"}
+        </button>
+        <button className="hud-icon-btn" onClick={onExit} title="Çıkış" style={{ borderColor: "var(--danger)", color: "#fca5a5" }}>
+          ✕
+        </button>
+      </div>
+
+      {/* Bottom-Left: Real Pixel Powerup Icons */}
+      {local && (
+        <div className="hud-corner-bl">
+          <div className="pu-icon-box" title="Bomba Sayısı">
+            <span
+              className="pixelated"
+              style={{
+                width: 26,
+                height: 26,
+                backgroundImage: "url(/assets/props/powerups.png)",
+                backgroundSize: "500% 100%",
+                backgroundPosition: "0% 0%",
+              }}
+            />
+            <span className="pu-count">{local.maxBombs}</span>
+          </div>
+          <div className="pu-icon-box" title="Alev Menzili">
+            <span
+              className="pixelated"
+              style={{
+                width: 26,
+                height: 26,
+                backgroundImage: "url(/assets/props/powerups.png)",
+                backgroundSize: "500% 100%",
+                backgroundPosition: "25% 0%",
+              }}
+            />
+            <span className="pu-count">{local.fireRange}</span>
+          </div>
+          <div className={`pu-icon-box ${local.speedTier > 0 ? "" : "inactive"}`} title="Hız">
+            <span
+              className="pixelated"
+              style={{
+                width: 26,
+                height: 26,
+                backgroundImage: "url(/assets/props/powerups.png)",
+                backgroundSize: "500% 100%",
+                backgroundPosition: "50% 0%",
+              }}
+            />
+            <span className="pu-count">+{local.speedTier}</span>
+          </div>
+          <div className={`pu-icon-box ${local.hasKick ? "" : "inactive"}`} title="Tekme">
+            <span
+              className="pixelated"
+              style={{
+                width: 26,
+                height: 26,
+                backgroundImage: "url(/assets/props/powerups.png)",
+                backgroundSize: "500% 100%",
+                backgroundPosition: "75% 0%",
+              }}
+            />
+            {local.hasKick && <span className="pu-count">✓</span>}
+          </div>
+          <div className={`pu-icon-box ${local.hasShield ? "shield-on" : "inactive"}`} title="Kalkan">
+            <span
+              className="pixelated"
+              style={{
+                width: 26,
+                height: 26,
+                backgroundImage: "url(/assets/props/powerups.png)",
+                backgroundSize: "500% 100%",
+                backgroundPosition: "100% 0%",
+              }}
+            />
+            {local.hasShield && <span className="pu-count">✓</span>}
+          </div>
+        </div>
+      )}
+
+      {spectatingName && (
+        <button className="spectate-banner" onClick={onCycleSpectate}>
+          İZLENİYOR: {spectatingName} [TAB]
+        </button>
+      )}
 
       {joystick.active && (
         <>
@@ -144,6 +226,7 @@ export function GameScreen({
         </>
       )}
 
+      {/* Chunky Pixel Bomb Button (uses real pixel bomb sprite!) */}
       <button
         type="button"
         data-bomb-btn="true"
@@ -158,7 +241,17 @@ export function GameScreen({
           onBombButton();
         }}
       >
-        <span style={{ fontSize: "1.4rem", lineHeight: 1 }}>💣</span>
+        <span
+          className="pixelated"
+          style={{
+            width: 38,
+            height: 38,
+            display: "block",
+            backgroundImage: "url(/assets/props/bomb.png)",
+            backgroundSize: "400% 100%",
+            backgroundPosition: "0% 0%",
+          }}
+        />
         <span>BOMBA</span>
       </button>
     </div>

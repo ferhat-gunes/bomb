@@ -117,6 +117,11 @@ class SoundEngine {
     this.noise(0.12, 0.12, 2400);
   }
 
+  hurt(): void {
+    this.tone(330, 140, 0.15, "sawtooth", 0.14);
+    this.noise(0.08, 0.1, 1400);
+  }
+
   elimination(): void {
     this.tone(392, 294, 0.11, "square", 0.12, 0);
     this.tone(294, 175, 0.18, "square", 0.12, 0.1);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { sound } from "../game/sound.js";
+import { SpritePreview } from "./SpritePreview.js";
 
 interface HomeScreenProps {
   username: string;
@@ -9,6 +10,8 @@ interface HomeScreenProps {
   installPromptAvailable: boolean;
   onInstallApp: () => void;
 }
+
+const PARADE_CHARS = ["blaze", "frost", "terra", "volt", "nova"];
 
 export function HomeScreen({
   username,
@@ -36,16 +39,13 @@ export function HomeScreen({
         <header className="brand-header">
           <div className="brand-title">
             <img src="/assets/icons/icon-192.png" alt="BOMB" className="brand-logo pixelated" />
-            <div>
-              <h1>BOMB</h1>
-              <div className="brand-sub">60 FPS Çok Oyunculu Piksel Bomberman</div>
-            </div>
+            <h1>BOMB</h1>
           </div>
 
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             {installPromptAvailable && (
               <button className="btn btn-cyan" onClick={onInstallApp}>
-                Ana Ekrana Ekle
+                YÜKLE
               </button>
             )}
             {username && !editing && (
@@ -57,43 +57,42 @@ export function HomeScreen({
                   setEditing(true);
                 }}
               >
-                Oyuncu: <strong style={{ color: "#fde047" }}>{username}</strong> ✎
+                <span style={{ color: "var(--gold)" }}>{username}</span> ✎
               </button>
             )}
           </div>
         </header>
 
+        <div className="parade-strip">
+          {PARADE_CHARS.map((cid) => (
+            <SpritePreview key={cid} characterId={cid} mode="walk" size={56} />
+          ))}
+        </div>
+
         {editing ? (
           <form className="card" onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <h2 style={{ margin: 0, fontSize: "1.15rem" }}>Kullanıcı Adını Seç</h2>
-            <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem" }}>
-              Kayıt veya şifre gerekmez. İsmin tarayıcında saklanır ve dilediğinde tek tıkla değiştirebilirsin.
-            </p>
+            <div className="pixel-title" style={{ fontSize: "0.85rem", color: "var(--gold)" }}>
+              OYUNCU ADI
+            </div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <input
                 className="input"
                 style={{ flex: "1 1 220px" }}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Örn: AtesKral"
+                placeholder="İsim yaz..."
                 maxLength={16}
                 autoFocus
               />
               <button className="btn btn-primary" type="submit" disabled={!draft.trim()}>
-                Devam Et
+                GİR
               </button>
             </div>
           </form>
         ) : (
           <div className="mode-grid">
             <div className="mode-card">
-              <div>
-                <h2>Bota Karşı Oyna</h2>
-                <p>
-                  1–3 akıllı botla (Kolay / Orta / Zor) seçtiğin haritada hemen kapış. İnternetsiz (offline) bile
-                  çalışır!
-                </p>
-              </div>
+              <h2>BOTA KARŞI</h2>
               <button
                 className="btn btn-primary"
                 onClick={() => {
@@ -101,17 +100,12 @@ export function HomeScreen({
                   onSelectBotMode();
                 }}
               >
-                Hemen Başla →
+                OYNA →
               </button>
             </div>
 
             <div className="mode-card">
-              <div>
-                <h2>Online Oyna</h2>
-                <p>
-                  Canlı lobi listesinden bir odaya tek tıkla katıl veya kendi lobini kur. Arkadaş ekleme gerekmez!
-                </p>
-              </div>
+              <h2>ONLINE ARENA</h2>
               <button
                 className="btn btn-cyan"
                 onClick={() => {
@@ -119,19 +113,26 @@ export function HomeScreen({
                   onSelectOnlineMode();
                 }}
               >
-                Lobileri Gör →
+                LOBİLER →
               </button>
             </div>
           </div>
         )}
 
-        <div className="card" style={{ display: "flex", flexWrap: "wrap", gap: 16, fontSize: "0.85rem", color: "var(--muted)" }}>
-          <span>
-            <strong style={{ color: "var(--text)" }}>Masaüstü:</strong> Ok tuşları / WASD ile hareket • Space ile bomba
-          </span>
-          <span>
-            <strong style={{ color: "var(--text)" }}>Mobil:</strong> Ekranda kaydırarak hareket • Alt orta buton ile bomba
-          </span>
+        <div
+          className="card"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 14,
+            justifyContent: "space-between",
+            fontSize: "0.78rem",
+            color: "var(--muted)",
+            padding: "10px 14px",
+          }}
+        >
+          <span>[WASD / OK] HAREKET</span>
+          <span>[SPACE / 2×TIK] BOMBA</span>
         </div>
       </div>
     </div>

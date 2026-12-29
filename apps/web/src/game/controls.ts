@@ -22,6 +22,9 @@ export class InputController {
   private touchY = 0;
   private touchMoveX = 0;
   private touchMoveY = 0;
+  private lastTapTime = 0;
+  private lastTapX = 0;
+  private lastTapY = 0;
 
   private onSpectateNext?: () => void;
   private onJoystickChange?: (vis: JoystickVisual) => void;
@@ -95,13 +98,31 @@ export class InputController {
       this.resetTouch();
     };
 
+    const onDblClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-bomb-btn]") || target?.closest("button")) return;
+      this.keyBombQueued = true;
+    };
+
     const onTouchStart = (e: TouchEvent) => {
       // Ignore touches originating on buttons
       const target = e.target as HTMLElement | null;
       if (target?.closest("[data-bomb-btn]") || target?.closest("button")) return;
-      if (this.touchId !== null) return;
       const t = e.changedTouches[0];
       if (!t) return;
+
+      // Double-tap anywhere on arena drops a bomb
+      const now = performance.now();
+      if (now - this.lastTapTime < 300 && Math.hypot(t.clientX - this.lastTapX, t.clientY - this.lastTapY) < 48) {
+        this.triggerTouchBomb();
+        this.lastTapTime = 0;
+      } else {
+        this.lastTapTime = now;
+        this.lastTapX = t.clientX;
+        this.lastTapY = t.clientY;
+      }
+
+      if (this.touchId !== null) return;
       this.touchId = t.identifier;
       this.touchOriginX = t.clientX;
       this.touchOriginY = t.clientY;
@@ -155,6 +176,7 @@ export class InputController {
     window.addEventListener("keydown", onKeyDown, { passive: false });
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
+    targetEl.addEventListener("dblclick", onDblClick);
     targetEl.addEventListener("touchstart", onTouchStart, { passive: true });
     targetEl.addEventListener("touchmove", onTouchMove, { passive: false });
     targetEl.addEventListener("touchend", onTouchEnd);
@@ -164,6 +186,7 @@ export class InputController {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
+      targetEl.removeEventListener("dblclick", onDblClick);
       targetEl.removeEventListener("touchstart", onTouchStart);
       targetEl.removeEventListener("touchmove", onTouchMove);
       targetEl.removeEventListener("touchend", onTouchEnd);

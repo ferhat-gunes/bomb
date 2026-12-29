@@ -41,6 +41,8 @@ export interface PlayerState {
   dir: Direction;
   moving: boolean;
   alive: boolean;
+  hp: number;
+  maxHp: number;
   maxBombs: number;
   activeBombs: number;
   fireRange: number;
@@ -85,6 +87,7 @@ export interface PowerupItem {
   ty: number;
   type: PowerupType;
   spawnedTick: number;
+  immuneUntilTick: number;
 }
 
 export interface FallingBlockWarning {
@@ -101,6 +104,7 @@ export type GameEvent =
   | { type: "block_destroyed"; tx: number; ty: number; playerId: string }
   | { type: "powerup_pickup"; tx: number; ty: number; playerId: string; powerup: PowerupType }
   | { type: "shield_break"; tx: number; ty: number; playerId: string }
+  | { type: "player_damaged"; tx: number; ty: number; playerId: string; hpLeft: number }
   | { type: "player_eliminated"; tx: number; ty: number; playerId: string; killerId: string | null }
   | { type: "sudden_death_drop"; tx: number; ty: number };
 

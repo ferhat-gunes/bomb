@@ -77,14 +77,49 @@ describe("BOMB Core Mechanics", () => {
     for (let i = 0; i < 30; i++) {
       stepGameState(state, { p1: { seq: i + 2, moveX: 1, moveY: 0, placeBomb: false } }, FIXED_DT);
     }
-    expect(p1.x).toBeGreaterThan(2.35);
+    expect(p1.x).toBeGreaterThan(2.15);
     expect(state.bombs[0]!.passThroughIds).not.toContain("p1");
 
-    // Try walking back left into bomb at (1,1) -> should be blocked around x >= 2.34
+    // Try walking back left into bomb at (1.5, 1.5) -> should be blocked around x >= 2.12
     for (let i = 0; i < 20; i++) {
       stepGameState(state, { p1: { seq: i + 40, moveX: -1, moveY: 0, placeBomb: false } }, FIXED_DT);
     }
-    expect(p1.x).toBeGreaterThanOrEqual(2.3);
+    expect(p1.x).toBeGreaterThanOrEqual(2.08);
+  });
+
+  it("preserves powerups dropped from destroyed blocks across the entire explosion", () => {
+    const state = createMatchState({
+      mapId: "classic",
+      seed: 10,
+      skipCountdown: true,
+      participants: [
+        { id: "p1", name: "P1", characterId: "blaze", isBot: false },
+        { id: "p2", name: "P2", characterId: "frost", isBot: false },
+      ],
+    });
+    // Force a row of destructible blocks around (3,1)..(7,1) so at least 1 drops a powerup
+    for (let x = 3; x <= 7; x++) {
+      state.tiles[tileIndex(x, 1, state.width)] = TileType.Destructible;
+      state.bombs.push({
+        id: `b_${x}`,
+        ownerId: "p1",
+        tx: x - 1,
+        ty: 1,
+        x: x - 0.5,
+        y: 1.5,
+        range: 1,
+        fuseMs: 10,
+        slideDx: 0,
+        slideDy: 0,
+        passThroughIds: [],
+      });
+    }
+    // Step 45 ticks (> 520ms explosion duration)
+    for (let i = 0; i < 45; i++) {
+      stepGameState(state, {}, FIXED_DT);
+    }
+    expect(state.flames.length).toBe(0);
+    expect(state.powerups.length).toBeGreaterThanOrEqual(1);
   });
 
   it("triggers instant chain-reaction explosions without infinite recursion", () => {
@@ -125,11 +160,11 @@ describe("BOMB Core Mechanics", () => {
     });
     const p1 = state.players[0]!;
     state.powerups.push(
-      { id: "1", tx: 1, ty: 1, type: "bomb_up", spawnedTick: 0 },
-      { id: "2", tx: 1, ty: 1, type: "fire_up", spawnedTick: 0 },
-      { id: "3", tx: 1, ty: 1, type: "speed_up", spawnedTick: 0 },
-      { id: "4", tx: 1, ty: 1, type: "kick", spawnedTick: 0 },
-      { id: "5", tx: 1, ty: 1, type: "shield", spawnedTick: 0 }
+      { id: "1", tx: 1, ty: 1, type: "bomb_up", spawnedTick: 0, immuneUntilTick: 0 },
+      { id: "2", tx: 1, ty: 1, type: "fire_up", spawnedTick: 0, immuneUntilTick: 0 },
+      { id: "3", tx: 1, ty: 1, type: "speed_up", spawnedTick: 0, immuneUntilTick: 0 },
+      { id: "4", tx: 1, ty: 1, type: "kick", spawnedTick: 0, immuneUntilTick: 0 },
+      { id: "5", tx: 1, ty: 1, type: "shield", spawnedTick: 0, immuneUntilTick: 0 }
     );
 
     stepGameState(state, {}, FIXED_DT);
@@ -138,13 +173,35 @@ describe("BOMB Core Mechanics", () => {
     expect(p1.speedTier).toBe(1);
     expect(p1.hasKick).toBe(true);
     expect(p1.hasShield).toBe(true);
+    expect(p1.hp).toBe(3);
 
-    // Test shield absorbs flame
+    // Test shield absorbs flame without losing HP
     state.flames.push({ tx: 1, ty: 1, part: "center", ownerId: "p2", remainingMs: 400, durationMs: 400 });
     stepGameState(state, {}, FIXED_DT);
     expect(p1.alive).toBe(true);
+    expect(p1.hp).toBe(3);
     expect(p1.hasShield).toBe(false);
     expect(p1.invulnMs).toBeGreaterThan(0);
+
+    // Test 3-hit HP system: 2 hits survive, 3rd hit eliminates
+    p1.invulnMs = 0;
+    stepGameState(state, {}, FIXED_DT);
+    expect(p1.hp).toBe(2);
+    expect(p1.alive).toBe(true);
+
+    p1.invulnMs = 0;
+    stepGameState(state, {}, FIXED_DT);
+    expect(p1.hp).toBe(1);
+    expect(p1.alive).toBe(true);
+
+    p1.invulnMs = 0;
+    stepGameState(state, {}, FIXED_DT);
+    expect(p1.hp).toBe(0);
+    expect(p1.alive).toBe(false);
+    p1.alive = true;
+    p1.hp = 3;
+    p1.invulnMs = 0;
+    state.phase = "playing";
 
     // Test bomb kick along row 1 (clear (2,1) and (3,1))
     state.tiles[tileIndex(2, 1, state.width)] = TileType.Floor;
